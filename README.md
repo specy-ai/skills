@@ -649,7 +649,7 @@ skills/
 └── LICENSE                       # MIT
 ```
 
-The languages live next door, in [metamodels](https://github.com/specy-ai/metamodels): `src/grammars/` (EBNF), `src/metamodels/` (the metamodel of each language and `MODEL-FORMATS.md`), `src/schemas/` (JSON Schemas), `src/langium/` (parsers, converters, LSP and the `specy` CLI), `src/tree-sitters/`, `examples/`, and the thesis and review panels (`VISION.md`, `CORE_TEAM.md`, `VISION_TEAM.md`). The navigator is the [app](https://github.com/specy-ai/app) repository.
+The languages live next door, in [metamodels](https://github.com/specy-ai/metamodels): `src/grammars/` (EBNF), `src/metamodels/` (the metamodel of each language and `MODEL-FORMATS.md`), `src/schemas/` (JSON Schemas), `src/langium/` (parsers, converters, LSP and the `specy` CLI), `src/tree-sitters/` and `examples/`. The navigator is the [app](https://github.com/specy-ai/app) repository.
 
 ### Key directories
 
@@ -750,7 +750,7 @@ The full reference — every command and flag, the JSON output, the diagnostics 
 
 ## Contributing
 
-Specy is built in the open — issues and PRs are welcome. The design philosophy lives in [VISION.md](./VISION.md); if it resonates, a ⭐ helps.
+Specy is built in the open — issues and PRs are welcome. If it resonates, a ⭐ helps.
 
 ### Setup
 
