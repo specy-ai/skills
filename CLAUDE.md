@@ -108,7 +108,7 @@ Setup hooks after clone: `git config core.hooksPath hooks/`
 
 ## Design Review Panels
 
-The panels live in `../metamodels`: `CORE_TEAM.md` (7-panellist review for language/grammar/skill changes — Simplicity, DDD Fidelity, Readability, Machine Reasoning, Cross-File Coherence, Skill Experience, Provocateur) and `VISION_TEAM.md` (vision brainstorm), with the `/review` and `/vision` commands that apply them. Both follow: Present → Respond → Rebut → Synthesise → Verdict. A skill change that touches how a construct is produced or read goes through the core panel too.
+The panels live in `../app`: `CORE_TEAM.md` (7-panellist review for language/grammar/skill changes — Simplicity, DDD Fidelity, Readability, Machine Reasoning, Cross-File Coherence, Skill Experience, Provocateur) and `VISION_TEAM.md` (vision brainstorm), with the `/review` and `/vision` commands that apply them. Both follow: Present → Respond → Rebut → Synthesise → Verdict. A skill change that touches how a construct is produced or read goes through the core panel too.
 
 ## Grammar Gaps
 
