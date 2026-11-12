@@ -43,6 +43,28 @@ The CLI, the browser bundle and the Specy app share the converters (`src/langium
 - Line breaks inside a DSL string (a paragraph wrapped over several lines) collapse to one space in the document.
 - Markdown written by hand follows the conventions loosely; the reader is tolerant, and what it cannot place is reported as `MD-UNMAPPED` on its line and kept in the generated DSL as a `// unmapped (markdown line N): …` comment, so nothing disappears silently.
 
+## Generations: instances of a model, one JSON document
+
+A **generation** holds instances of a domain model, with what reproduces them, what happened to them and how they are shown ([GENERATION-METAMODEL.md](GENERATION-METAMODEL.md)). It is a document, not a sixth language: one JSON file, `<name>.generation.json` (YAML is read too), described by `src/schemas/generation.schema.json` (`https://specy.ai/schemas/generation/1.json`). It has no DSL and no Markdown form.
+
+| Command | With a generation |
+|---|---|
+| `specy validate orders.generation.json` | The schema, then the rules of the document the schema cannot express: steps numbered from 1 without gaps, `at` never decreasing, `causedBy` naming an earlier step, each individual once, an owned individual inside its owner only, a `$count` at least the length of the list it counts, an instance a step removed no longer among the individuals; slot paths spelled as the Convention says (positions from 1); neither `log`, nor `checks`, nor `sameValues` in the recipe form, which has no `individuals`, and a fork in the carried form; for the hand edits, each edit step naming a patch of `patches`, once, in the order they were made and never a skipped one, exact, and recording what undoes its patch (with `created` and `removed` naming the instance of its own only), every applied patch with its edit step in the carried form, an `add` without path creating the individual its target names, a patch's path of the shape its op allows, and no patch reaching `$id`, `$entity` or `$context`. What needs the model (does the slot exist, is the value of its kind) is checked by the tools that apply the patches |
+| `specy detect orders.generation.json` | `document=generation`, from the file name, the `$schema`, or the members only a generation has |
+| `specy convert orders.generation.json --to yaml` | Between JSON and YAML only |
+| `specy instances orders.domain.md -o orders.generation.json` | Writes one from a domain model in any encoding |
+
+```bash
+specy instances orders.domain --seed 42 -o orders.generation.json        # a starter scenario derived from the model
+specy instances orders.domain.md --scenario orders.synth -o orders.generation.json
+```
+
+`specy instances <model> [--scenario F] [--seed S] [--name N] [--out F] [--individuals all|none] [--count N] [--reference-count N] [--months N] [--created-at ISO] [--synthy P]` reads the model as every other command does (DSL, JSON, YAML or Markdown; anything but a domain model is refused), hands it to the generator, synthy (its `generation` command), checks what comes back against the schema and the rules above, and writes it to `--out` or to stdout. Without `--scenario` (a `.synth`, `.synth.json` or `.synth.yaml`), synthy derives a starter scenario from the model, sized by `--count`, `--reference-count` and `--months`. The generation is named after `--out`, else the scenario, else the model, unless `--name` says otherwise.
+
+The same model in its four encodings gives the same generation, but for `model.file` and `model.sha256`, which record the file given (relative to the generation file, or to the working directory on stdout), and `createdAt`. A scenario is recorded the same way, as the file given (`recipe.scenario.file`, `recipe.scenario.sha256`).
+
+synthy is a separate tool, looked up when the command runs: `--synthy <path to its dist/cli.js, or an executable>`, then `$SYNTHY_CLI`, then `synthy` on the PATH, then a sibling checkout, `../synthy/dist/cli.js` next to this repository. Without it the command says where it looked and exits 2. The exit codes are synthy's: 0 done, 1 the declarations cannot all hold, 2 usage or input, 3 unexpected (a generation that does not validate included).
+
 ## Markdown conventions — the general rules
 
 The rules below hold for every language; the per-language sections give the headings, labels and islands of each. **Canonical** is what `specy convert --to markdown` writes; the reader accepts the canonical form and the variants listed under *Tolerated*.
@@ -599,11 +621,13 @@ A scenario is written against a `.domain`: the front matter names it (`domain: o
 | `### curve monthlyRevenue`, `### total revenue`, `### share paymentByStatus`, `### mix`, `### rate availability`, `### rollup` | one outcome; the name is optional, and the heading may carry the path instead (`### mix Order.OrderLifecycle`, `### Lifecycle mix Order.OrderLifecycle`) |
 | `## Givens` (`Reference data`, `Master data`, `Catalogues`) | `givens { … }` |
 | `### given Product` (tolerated: `### Product`) | one given |
+| `## Pins` (`Pinned instances`, `Named instances`, `The cast`) | `pins { … }`: one `specy` island per pin |
+| `## Copies` (`Projections`, `Mirrors`, `Re-entries`) | `copies { … }`: one `specy` island per copy |
 | `## Vocabulary` (`Vocab`, `Words`) | `vocabulary { … }` |
 | `## Distributions` (`Shapes`) | `distributions { … }` |
 | `## Options` (`Settings`, `Knobs`) | `options { … }` |
 
-The six blocks may come in any order; the reader writes them in the grammar's. An outcome heading written directly under the scenario (without `## Outcomes`) is read as well.
+The blocks may come in any order; the reader writes them in the grammar's. An outcome heading written directly under the scenario (without `## Outcomes`) is read as well.
 
 ### Labels
 
@@ -618,7 +642,7 @@ The six blocks may come in any order; the reader writes them in the grammar's. A
 | rollup | `Total` (`Parent`, `Sum`); `Parts` (`From`, `Children`); `Satisfies` | `rollup name total from parts` |
 | given | `Csv` (`File`, `Source`); `Json`; `Columns` + list `` `path` from `column` `` | `Entity csv "…" { path from "column" }` |
 | vocabulary | `Locale` (`Language`); `Pack`; `Words` + list; `Bindings` + list | `locale fr`; `pack "…"`; `path words […]`; `path as kind` |
-| options | `Alpha`; `Decimals`; `Null rate`; `Default dwell`; `Reaction latency`; `Rejections`; `Dwell` + list `from --> to: 4h` (tolerated: a table with from, to and dwell columns) | `alpha 2`; `decimals 2`; `null-rate 20%`; `default-dwell 1d`; `reaction-latency 1min`; `rejections 3`; `dwell { from --> to : 4h }` |
+| options | `Alpha`; `Decimals`; `Null rate`; `Default dwell`; `Reaction latency`; `Rejections`; `Recurring events` (`all`, `with-effects`); `Dwell` + list `from --> to: 4h` (tolerated: a table with from, to and dwell columns) | `alpha 2`; `decimals 2`; `null-rate 20%`; `default-dwell 1d`; `reaction-latency 1min`; `rejections 3`; `recurring-events with-effects`; `dwell { from --> to : 4h }` |
 
 Labels may be written as a bullet list (`- Seed: 7`). The first paragraph under the scenario heading, an outcome heading or a given heading is its `::` description.
 
@@ -630,6 +654,7 @@ Labels may be written as a bullet list (`- Seed: 7`). The first paragraph under 
 - **Word lists**: `` - `Product.name`: "a", "b" `` or `` - `Product.name`: file `vocab/wines.txt` ``; bindings: `` - `Iban` as iban ``. A table with `field`, `words`/`file` and `kind` columns is read too.
 - **Distributions**: a table `| field | shape | median | sigma | exponent | description |`, or a list `- Order.customer: zipf 0.8 — Regulars`.
 - **Islands**: a fenced `specy` block under a group heading is a complete declaration of that block, pasted verbatim (`curve … { … }` under Outcomes, `Product csv "…" { … }` under Givens).
+- **Pins and copies** are islands only: the writer gives each pin (`regular = Customer label "…" { … }`) and each copy (`PaidOrder from Order where status = paid refreshed daily at 02:00 { … }`) a `specy` block of its own under `## Pins` and `## Copies`, and the reader pastes them inside the block. A pin's values, links, history and notes, and a copy's field mapping and drift, read best in the DSL; anything else under those headings is reported as unmapped.
 
 ### Example
 

@@ -19,6 +19,16 @@
     - [Rollup](#rollup)
   - [Dot-path](#dot-path)
   - [Given](#given)
+  - [Pin](#pin)
+    - [A pin among the populations](#a-pin-among-the-populations)
+    - [What is fixed and what is drawn](#what-is-fixed-and-what-is-drawn)
+    - [Contradictions](#contradictions)
+  - [Copy](#copy)
+    - [Projection](#projection)
+    - [Re-entry](#re-entry)
+    - [Drift](#drift)
+    - [Same values](#same-values)
+    - [Codes](#codes)
   - [Vocabulary](#vocabulary)
   - [Typed values](#typed-values)
   - [Distributions](#distributions)
@@ -46,7 +56,7 @@ This file defines the metamodel of a **synthetic-data scenario**: a declaration 
 
 A domain model says what exists and which rules hold: an `Order` has a `totalAmount`, a `Payment` has a `method`, an order's lifecycle goes `draft → confirmed → shipped → delivered`. It never says how many orders there are, how revenue moves month to month, or what share pays by card. Those are **outcomes**, and they belong to the scenario. The split is deliberate: the model stays a statement about the business, the scenario a statement about one data set, and the same model serves many scenarios.
 
-The vocabulary avoids the word *aggregate*, which the domain language reserves for the DDD construct. A scenario speaks of **populations**, **outcomes** (curve, total, share, mix, rate, rollup), **givens**, **vocabulary**, **distributions** and **options**.
+The vocabulary avoids the word *aggregate*, which the domain language reserves for the DDD construct. A scenario speaks of **populations**, **outcomes** (curve, total, share, mix, rate, rollup), **givens**, **pins**, **copies**, **vocabulary**, **distributions** and **options**.
 
 ## Convention
 
@@ -68,7 +78,7 @@ Relations:
 
 ## Scenario
 
-The root concept: one scenario per `.synth` file. It names the model it is written against, fixes the three knobs that make a run reproducible, and holds the populations, outcomes, givens, vocabulary, distributions and options.
+The root concept: one scenario per `.synth` file. It names the model it is written against, fixes the three knobs that make a run reproducible, and holds the populations, outcomes, givens, pins, copies, vocabulary, distributions and options.
 
 - **seed** — every random stream of the generator derives from it. Same seed, same files: same bytes, in the CLI and in the browser.
 - **horizon** — the time window every clock falls in, `[from, to)`. Without it the generator uses the calendar year 2024 and says so (SYN-W004).
@@ -85,6 +95,8 @@ scenario OrdersH1_2025 :: "Six months of e-commerce orders" {
     populations { … }
     outcomes { … }
     givens { … }
+    pins { … }
+    copies { … }
     vocabulary { … }
     distributions { … }
     options { … }
@@ -97,6 +109,8 @@ Relations:
 - 1..n "has" relation with populations
 - 0..n "has" relation with outcomes
 - 0..n "has" relation with givens
+- 0..n "has" relation with pins
+- 0..n "has" relation with copies
 - 0..1 "has" relation with a vocabulary
 - 0..n "has" relation with distributions
 - 0..1 "has" relation with options
@@ -313,6 +327,160 @@ givens {
 Relations:
 - 1..1 "supplies" relation with a row source of the domain model, or with an enum of a value type
 
+## Pin
+
+A **pin** is one individual the scenario states: a named row, with the values, links and history the author fixes, among the rows the generator draws around it. It is what a story is made of: the customer it follows, that customer's order, the line of that order the story is about. A pin is a given that is not a table: a given supplies many rows of reference data, all columns from a file; a pin states one row inline, only the slots that matter to the story, and adds what a given cannot say, its links to other pins and its history. The generator reads a pin's values as it reads a given row (each value checked against the model, the same coercions), completes what the pin does not state as "What is fixed and what is drawn" says, and then keeps the pin fixed.
+
+The examples of this section and the next use a fictional shop in three bounded contexts. **Catalogue** owns `Product` (identity `id : uuid`; fields `name : string`, `price : Money`, `available : boolean`, `stock : int`). **Storefront** holds `ListedProduct`, a read-only entity `sourced-from Catalogue`, `synced-via asynchronous-projection`, `projected-by CatalogueFeed` (identity `sku : string`; fields `title : string`, `price : decimal`), and `PriceTag`, an entity its staff type in by hand from the catalogue (fields `label : string`, `amount : decimal`, `catalogueRef : string optional`, `printedAt : datetime`). **Sales** owns `Customer` and `Order` with its owned `OrderLine` values, as in the orders example.
+
+A scenario never holds data about real people, pins included: the names, identities and values a pin states are invented, as the generator's are.
+
+```
+pins {
+    regular = Customer label "A returning customer" :: "the customer the story follows" {
+        name   = "Sample customer"
+        status = active
+    }
+    first = Order label "The first order" {
+        customer -> regular
+        totalAmount = { amount: 47.80, currency: "EUR" }
+        history {
+            draft     at 2025-06-02T10:00:00Z
+            confirmed at 2025-06-02T10:05:00Z
+            delivered at 2025-06-05T16:00:00Z
+        }
+        note shippingAddress "address checked by phone" "the customer confirmed it on 2 June"
+    }
+    lamps = OrderLine in first.lines {
+        quantity     = 2
+        productPrice = { amount: 23.90, currency: "EUR" }
+    }
+    lamp = Product id "b6f0c1e2-2f0d-4c55-9d9e-6a1f3f5b7c11" label "Brass desk lamp" {
+        name = "Brass desk lamp"
+        available = true
+    }
+}
+```
+
+- **Key.** A pin is named by its key (`regular`), unique in the scenario, and never `none`. The key is the handle other pins and the scenario use; it is not data. The generation writes the pin's `label` as the individual's `$label`; a pin of a value type, which the generation holds as a plain element of its owner's collection, has no `$label`, and its label is the author's handle only.
+- **Identity.** `id` is optional. Without it the identity is drawn, as for any row of the class, and stays the same for the same seed; with it, the identity is the one given, of the identity's type: a text or a number, a value-typed identity as its compact text. Two pins of one class never share an identity (SYN-E027). A value type has no identity to give: a pin of one has no `id` (SYN-E027).
+- **Class.** The entity, aggregate or read-only entity the pin is an instance of, by its name, as the populations name it. A pin of a value type held as a row source of its own (an `OrderLine` with its own rows) is an element of its owner's collection and needs `in` (below).
+- **Values.** `path = value` fixes a slot or a member of a value (`totalAmount.amount = 47.80`), in the spelling a given row uses: a text in quotes, a number, `true`/`false`, a date `2025-06-02`, an instant with its offset, an enum member by its name, a value as `{ member: value, … }`, a list as `[ … ]`, `none` for an absent optional value (`null` is read too). A member named `none` is written in quotes. A value is checked against the model as a given cell is: its type and enum membership (SYN-E027 when it does not fit), its bounds, length and pattern (SYN-W018 when it breaks them; see Contradictions). A reference is not fixed with `=` but linked with `->`.
+- **Links.** `reference -> key` points a reference at another pin; `-> none` leaves it empty; `-> [a, b]` sets a reference that allows several. A link may name a pin declared later in the block. A reference the pin does not link is drawn by the generator's usual rules, and may land on a pin. A reference to a read-only entity read by synchronous query, which keeps no rows, points at a pin of its source, the entity the scenario's copy of it names (`entry -> lamp` with `CatalogueEntry from Product`).
+- **A value taken from another pin.** `loyaltyCode = regular.loyaltyCode` reads the value another pin holds (a pin key followed by a slot path of its class, of the same type). The two stay equal by construction, and the generation records the pair as a same value. `:: "…"` after it describes that pair (`loyaltyCode = regular.loyaltyCode :: "the card the regular passed on"`); on a value the pin states itself, a description is refused (SYN-E027). Either side may be an identity, named by the field the model declares as the identity, as a same value's may (GENERATION-METAMODEL.md, Same value). An identity typed by a value type of one member is written as its compact text, so it reads as that member: it takes, or gives, a value of the member's type (a `CustomerNumber` identity of one `code : string` member and a `string` field). A pin whose own identity takes another pin's value (`code = summer.code`, a shelf coded after the sale it holds) has that identity before any row is drawn, so the other pin states the value: its `id` when the value taken is its identity; otherwise a text, a number, a boolean, a date or an enum member it writes for that slot, on its own or inside a value it states (`banner = { text: "Summer" }` states `banner.text`), and not a value it takes in turn or `none`. An `id` the pin states as well is that same value (SYN-E027 otherwise).
+- **Owned parts.** `in owner.collection` places the pin in the collection of another pin: a child entity in its aggregate (`in first.shipments`), an element of an owned collection of values (`in first.lines`). A collection of child entities that no reference names (`entities { BundleItem }` alone) is called as GENERATION-METAMODEL.md, Individual, says: the name the owner's expressions use for it (`every item in bundleItems { … }` gives `in deskSet.bundleItems`), else the child's name with a lower-case initial (`in deskSet.bundleItem`). The owned parts a scenario does not pin are drawn around the pinned ones, by the child's `per` population.
+- **Placed by a link.** A pin of a row source generated `per` a parent that holds no collection of it (a `Review per Product`, the review referencing its product, the product holding no reviews) names its parent by its own reference back to it (`product -> lamp`) instead of `in`. Without that link it is refused (SYN-E028); a link to a pin of another class is refused as any link is (SYN-E027).
+- **A pin of a copy's target.** A row of a copy's target is the copy of one source row, and its pin says which: `copy of <key>`, right after the class, names a pin of the copy's source class (SYN-E027 for a key that names no pin; SYN-E028 for a pin of another class, a class that is no copy's target, a pin of a target without `copy of`, or two pins copying the same row). For a re-entry, the fields the pin states replace what the copy would have written, its drift included; its other copied fields are copied without drift, so the pin says exactly where it disagrees, and `none` states an absent value. Its copy is typed at an instant drawn as the copy's delay, no later than `as-of` (SYN-E028 when the source pin is never selected early enough). For a projection, which follows its source, the pin gives the row a label, a description and notes only: values, links or a history are refused (SYN-E028); and the row exists only if the last run before `as-of` selects its source (the `where` holds on the source pin then), which the generator checks against the source's history (SYN-E028). A copy pin takes no `in` and no `history` (its first step is the copy's), and an `id` only when the copy does not map the target's identity (SYN-E028).
+
+  ```
+  tag    = PriceTag copy of lamp label "The tag that reads 49.00" { amount = 49.00 }
+  listed = ListedProduct copy of lamp label "The lamp on the site"
+  ```
+- **History.** `history { state at instant … }` lists the states the instance went through, the first one reached from `[*]`, each at its instant. A `state` is a state of the class's first machine; a class with several machines writes `Machine.state`. synthy walks the first machine; a state of another machine is refused (SYN-E027) until it walks several. Two consecutive states must be joined by a transition of the instance's machine; when several are (a self-loop `pending → pending` on two operations, two transitions between the same states), `on "operation"` names the one taken. Each state becomes an accepted command step at its instant, running the operation of that transition, and the reactions that step triggers run as for any row. The last state is the instance's state. Two states may share an instant; none comes before the one before it. A history may begin before the horizon, since a story's instance has a past (a customer since long before the month the scenario covers): its steps come first in the log, at their own instants. No instant lies after `as-of`, where nothing of it has happened yet (SYN-E027). A pin of a class with a machine and no history takes a state given as a value of the state field (the enum field covering the machine's states, as SYN-W006 says; `status = delivered`) as its final state, with a walk the generator draws to it; with neither, the generator walks it as any row of its population. On a pin with a history, a value of the state field is its last state (SYN-E027 otherwise).
+- **Notes.** `note [path] "label" ["detail"] [broken]` states the author's verdict on the instance (on the slot `path`, or on the instance as a whole), which no tool evaluates: it holds unless it says `broken`. The generation writes it as a check with that verdict (`holds: true`, or `holds: false` for `broken`), whose source is a `note` named by the pin's key, with its `path` and `detail` when given.
+- **Description.** `:: "…"` after the label is a sentence about the instance for a reader; the generation writes it as `$description`.
+
+How a value is displayed (a currency, a duration, a compact address) is the reader's business, not the scenario's: a pin says what exists, not how it reads.
+
+### A pin among the populations
+
+- A pin is one row of its row source. `Customer count 200` with one pinned customer gives 199 drawn customers and the pin. A count smaller than the number of pins of its row source is refused (SYN-E028). A row source that has pins and no population has exactly its pins, and they are its rows wherever the scenario needs some: a `per` child is drawn under them, a word list or a distribution shapes their drawn slots (SYN-E003 only for a row source with neither population, given nor pin).
+- A pin `in` an owner counts toward the owner's `per` range: `OrderLine per Order 1..5` with one pinned line in `first` draws `first` 0 to 4 more lines. More pins in one owner than the range allows is refused (SYN-E028). A pin of a `per` row source without `in` is refused (SYN-E028).
+- A row source may have a given and pins: the pins are rows in addition to the given's, and a pin's identity may not be one the given supplies (SYN-E027).
+
+### What is fixed and what is drawn
+
+- **Fixed:** the identity when given, the label, the values, the links, the history, the notes. The generator never changes them: not to meet an outcome, not to repair an invariant.
+- **Not stated:** what the pin's history or walk sets (its state field, a field an operation of a step sets) is set by them. Any other slot the pin does not state takes the default the model declares for it, when there is one; else, when the model requires it, it is drawn (by the outcomes that set its column, its type and constraints, the vocabulary and the distributions); else, an optional slot without a default, it is left empty (`null-rate` does not apply to a pin). The same holds for the members of a value the pin states in part: `price = { amount: 120 }` takes its `currency` from the default the model declares. The links the pin does not state, the owned parts it does not pin and the walk when no history is given are drawn. The repair of an invariant may change a drawn slot of a pinned row to make the invariant hold; it never changes a pinned one.
+- **Outcomes.** A pin is a fixed point of every outcome on its row source. A mix counts the pinned final states and walks the other rows to the rest; a share counts the pinned values; a total, a curve or a rollup splits what the pinned amounts leave over the drawn rows. A figure the pins make unreachable is refused, naming the pin (SYN-E028).
+
+### Contradictions
+
+| Code | Refuses or reports |
+|---|---|
+| `SYN-E027` | a pin that does not fit the model: a key used twice or `none`, an unknown class, slot or member, a value of the wrong kind, not an enum member, a value fixed through a reference or on a reference, an identity of the wrong type or taken twice, an identity taken from a value the other pin does not state or that differs from the pin's `id`, an `id` on a pin of a value type, a link to an unknown key or to a class the reference does not accept, a `copy of` that names no pin, a state of a machine other than the first, a value of the state field other than the history's last state, `in` a collection that does not hold the class, a history whose consecutive states no transition joins, an `on` that names no such transition, instants out of order or after `as-of` |
+| `SYN-E028` | a pin that contradicts a population, a copy or an outcome: a count below the pins, more pins in an owner than its `per` range, a pin of a `per` row source without `in` (or, when its parent holds no collection of it, without its link back to the parent), a pin of a copy's target without `copy of` or with one that names a pin of another class, a `copy of` on a class that is no copy's target, two pins copying one row, values, links or a history on a projection's pin, `in` or a history on a copy pin, an `id` on one whose copy maps the identity, a share, mix, total, curve or rollup the pinned values make unreachable |
+| `SYN-W018` | a pin that breaks a rule of the model: a constraint, an invariant, a precondition of a step of its history. The pin is kept as stated and the generation's check of that rule shows it broken: a story may be about a broken rule |
+| `SYN-W020` | a pin's note and a rule on the same slot: a note of a pin states the author's verdict on a slot a rule of the model also checks. The generation keeps both, the note as the author wrote it, the rule as evaluated; they may disagree. Only a rule on the slot's value counts (a bound, a pattern, an invariant), not its presence or its type. Reported in the generation's `warnings`, since only the evaluation knows which rules read that slot |
+
+In a scenario with pins, the model's rules are evaluated on the pinned instances and on what they own, by default: the generation writes a check for each rule that applies to them (an invariant, a field constraint, a precondition of a step of their history, an agreement between pinned instances), holding or not, with the rule's `enforcement` when it has one. The other rows follow the checks the generator is asked for. Where a pin's note and an evaluated rule check the same slot of the same instance, both are kept and the generator warns (SYN-W020).
+
+Relations:
+- 1..1 "is an instance of" relation with a row source of the domain model
+- 0..n "links to" relation with other pins, through references of its class
+- 0..1 "is owned by" relation with another pin, through one of its collections
+- 0..n "went through" relation with states of its class's machine
+
+## Copy
+
+A **copy** says that the rows of one entity mirror the rows of another, field by field, as two systems do when one holds a copy of what the other owns. It comes in two uses, plainly different:
+
+- a **projection** follows its source: a read-only entity that a projection adapter brings up to date from the context it is sourced from, at each run of a schedule (`refreshed …`);
+- a **re-entry** is copied once: a row of an entity someone types again from what they read elsewhere, created when its source row appears (`after …`), and then living its own life in its own context.
+
+```
+copies {
+    ListedProduct from Product where available = true refreshed daily at 02:00 {
+        sku   = id
+        title = name
+        price = price.amount
+    }
+    PriceTag from Product after 1h .. 3d {
+        label        = name retyped
+        amount       = price.amount mistyped 2%
+        catalogueRef = omitted
+    }
+}
+```
+
+- **Target and source.** `Target from Source` names the entity whose rows are copies and the entity they copy. The source is an entity or aggregate of another bounded context. For a projection, the target is a read-only entity and the source an entity of the context the target is `sourced-from` (SYN-E029 otherwise).
+- **Which rows.** `where condition` restricts the source rows that have a copy: a condition on the source row's own fields and state, written as a rate's predicate is, its paths without the source's name (`available = true`, `status = paid and not archived`). Without it, every source row has one.
+- **The fields.** Each `field = path` copies, into the target's field, the value the path reads on the source row, without the source's name (a field, a member of a value, a field through one reference of the source). `field = omitted` leaves the target's field empty; `omitted` is read first, so a source field of that name cannot be copied. The target's fields the copy does not list are drawn as for any row. A path that does not resolve, or whose type the target's field cannot hold, is refused (SYN-E029). The field list is what the scenario gives when the model does not: a `.domain` that one day declares a read-only entity's projection (which entity, which fields) gives it to the scenario, and the scenario's copy is then left with the schedule and the drift.
+- **The rows it makes.** One target row per source row the `where` selects. The target's population is the copy's: a population on the target as well is refused (SYN-E029). The target's identity is copied when the list maps it, drawn otherwise; two copies that would share an identity are refused (SYN-E029). A target that is itself the source of a copy is copied after it; copies that copy each other in a cycle are refused (SYN-E029).
+
+### Projection
+
+`refreshed daily at hh:mm`, `refreshed every <duration>` (from the horizon's start) or `refreshed every <duration> at hh:mm` gives the schedule of the runs. A projection is only for a read-only entity whose `synced-via` is `asynchronous-projection` (SYN-E029 for a writable entity: a row someone writes again is a re-entry; for a read-only entity `synced-via synchronous-query` see below).
+
+- **It lags.** At each run, the projection becomes what its source is at that instant: a target row is created for each source row the `where` now selects, changed where a copied field differs, removed for a source row the `where` no longer selects. Between two runs it shows its source as of the last run. A source row that appears after the last run before the snapshot (`as-of`) has no copy in the generated data.
+- **In the log,** each run that changes something is one step of kind `refresh` at the run's instant: its `projection` names the read-only entity and the entity it copies, its `operation` the `projected-by` service, its `created`, `removed` and `changes` what the run did to the projection's rows. It has no `about`: it is about the whole projection. It is exact. Until the step that creates it, an instance of a projection does not exist in its context.
+- **Without a schedule,** a projection is copied at each change of its source, with no lag, and the generator says so (SYN-W019).
+
+A read-only entity `synced-via synchronous-query` keeps no copy: each read asks the source. It is not generated as rows. A reference to it points at an instance of the source entity, the projected one (a generation's reference to a read-only entity accepts an instance of its source context); a copy of it gives the source entity (`CatalogueEntry from Product`) and its field list, and takes no schedule (SYN-E029).
+
+### Re-entry
+
+`after d1 .. d2` gives the delay between the moment a source row is selected (it is created, or the `where` starts to hold on it) and the moment its copy is typed in, drawn in `[d1, d2]`; `after d` alone is a fixed delay `d`. A re-entry is for an entity that is not read-only (SYN-E029 for a read-only entity, whose rows nobody types).
+
+- **Copied once.** The copy takes its values from the source row as it stands at the copy's instant, then lives in its own context: a later change of the source does not reach it. A copy whose instant falls after `as-of` does not exist yet.
+- **In the log,** the copy is created by the step that creates a row of its entity in its own context: the start transition of its machine when it has one, with that operation, at the copy's instant; for an entity without a machine, a step of kind `command` naming the creating operation the model declares, or no step, the row existing from step 0 like any row without a machine. That step is `causedBy` the source's step that made the `where` hold (its creation, or the transition into the selected state), with the event that step emitted when it emitted one.
+
+### Drift
+
+A copied field may be written with the deliberate differences a hand copy shows, so that the disagreements an agreement of the model is about appear in the data and its check shows them by itself:
+
+- `retyped [p%]`: written again by hand: the same value with a small difference (case, accents, spacing, an abbreviation, word order), on every copied row, or on `p%` of them. A number retyped is rounded one place coarser (903.75 → 903.8, 903.7 → 904, 128 → 130); a number already round at that place (120, 7) reads the same;
+- `mistyped p%`: on `p%` of the rows, one character or one digit changed;
+- `omitted [p%]`: not copied: the target's field is left empty (null), on every copied row or on `p%` of them.
+
+Drift is drawn from its own stream: the same seed gives the same differences on the same rows. A rate lies in (0, 100%]. `retyped` and `mistyped` vary a text (`string`) or a number; on a uuid, a date, an instant, a boolean or an enum they are refused (SYN-E029): a uuid with one character changed is no uuid.
+
+### Same values
+
+Each copied field without drift, and each pin value taken from another pin, holds the same value in two places: the generation records the pair as a same value (`from` the copy, `to` its source). A field with drift records it only on the rows where the two values are still the same. For a projection, which lags, the pair is recorded on the rows where the two values are equal at the snapshot. A copy's description (`:: "…"`) labels the same values it writes, and a description on a value taken from another pin labels that pair: the generation writes it as the same value's `label`.
+
+### Codes
+
+| Code | Refuses or reports |
+|---|---|
+| `SYN-E029` | a copy that does not resolve or does not hold: an unknown target or source, a source that is not an entity or aggregate of another context, a path that does not resolve or whose type the target cannot hold, a path through more than one reference, a source outside the target's `sourced-from` context, a projection on a writable entity or a re-entry on a read-only one, a schedule and a delay together, a schedule on a read-only entity read by synchronous query, a population on the target, a field copied twice, two copies that would share an identity, copies that copy each other in a cycle, a drift on a field it cannot vary or a rate out of range |
+| `SYN-W019` | an asynchronous projection without a schedule: copied at each change of its source, with no lag |
+
+Relations:
+- 1..1 "copies into" relation with an entity or read-only entity of the domain model (the target)
+- 1..1 "copies from" relation with an entity of another bounded context (the source)
+- 0..n "maps" relation with fields of the target, each from a path on the source
+
 ## Vocabulary
 
 Where text columns take their words: names, emails, addresses, phones, product and company names, descriptions. A **pack** holds them for one locale: first and last names, places (a city with its postal-code shape and region), streets and how an address is written, phone shapes, company and product words, filler words. synthy ships built-in packs as data files; a scenario names one, or a pack file of its own that may extend a built-in one. A **word list** gives one text field its values.
@@ -446,6 +614,7 @@ options {
     }
     reaction-latency 30s
     rejections 3
+    recurring-events with-effects
 }
 ```
 
@@ -456,6 +625,7 @@ options {
 - **default-dwell** — the dwell of transitions `dwell` does not name. Default `1d`.
 - **reaction-latency** — the longest delay between an event and the command a reaction issues in response: the window in which a forced transition follows its trigger, and the bound the certificate checks. A duration of at least one second (SYN-E015); default `1min`.
 - **rejections** — how many rejected commands to generate per precondition (see [The domain's behaviour in the data](#the-domains-behaviour-in-the-data)). A non-negative integer (SYN-E015); default 3, `0` for none.
+- **recurring-events** — which occurrences of a recurring temporal event the generation keeps: `all` (the default), or `with-effects`, only those that cause a step the document holds (a command a reaction issues, a transition), so that a story is not crowded with occurrences that change nothing.
 
 ## The domain's behaviour in the data
 
@@ -484,7 +654,7 @@ A scenario declares figures; the behaviour comes from the `.domain`, and the gen
 What synthy cannot do it reports, never approximates silently:
 - **SYN-W007:** a precondition the walk cannot decide.
 - **SYN-W011:** a reaction or a temporal event it does not carry out, such as an offset computed from a field, or a target reached through neither a `per` nor a reference.
-- **SYN-W012:** a rejection-level invariant it only checks.
+- **SYN-W012:** a rejection-level invariant it only checks, on an entity or on a value type held as a field.
 - **SYN-W001:** an invariant or an agreement it cannot read.
 
 The engine's README tabulates, construct by construct, what is enforced, what the certificate checks and what is reported: the **invertible subset** of this metamodel's companion, the domain metamodel.
@@ -554,6 +724,16 @@ options:
 | `:: "…"` and `satisfies [REQ-…]` on an outcome | `description`, `satisfies` |
 | `Product csv "products.csv"` · `json "…"` · `rows [ { … } ]` | `{ entity: Product, csv: products.csv }` · `json` · `rows` |
 | `Product csv "c.csv" { price.amount from "price_eur" }` | `{ entity: Product, csv: c.csv, columns: { "price.amount": price_eur } }` |
+| `regular = Customer id "…" label "…" :: "…" { … }` · `lamps = OrderLine in first.lines` | `pins: [ { key: regular, entity: Customer, id, label, description, values, links, history, notes } ]` · `{ key: lamps, entity: OrderLine, in: first.lines }` (a pin's keys in order: key, entity, copyOf, id, in, label, description, values, links, history, notes) |
+| `tag = PriceTag copy of lamp { amount = 49.00 }` | `{ key: tag, entity: PriceTag, copyOf: lamp, values: { amount: 49 } }` |
+| `name = "Sample customer"` · `status = active` · `totalAmount = { amount: 47.80 }` · `birthDate = none` | `values: { name: Sample customer, status: active, totalAmount: { amount: 47.8 }, birthDate: null }` |
+| `loyaltyCode = regular.loyaltyCode` · `… :: "the card the regular passed on"` | `values: { loyaltyCode: { $pin: regular.loyaltyCode } }` · `{ $pin: regular.loyaltyCode, description: the card the regular passed on }` |
+| `customer -> regular` · `referrer -> none` · `tags -> [ a, b ]` | `links: { customer: regular, referrer: null, tags: [a, b] }` |
+| `history { draft at 2025-06-02T10:00:00Z on "Place an order" }` · `OrderLifecycle.draft at …` | `history: [ { state: draft, at: "2025-06-02T10:00:00Z", on: Place an order } ]` · `state: OrderLifecycle.draft` |
+| `note shippingAddress "label" "detail"` · `note "label"` · `note "label" broken` | `notes: [ { path: shippingAddress, label, detail } ]` · `{ label }` · `{ label, holds: false }` |
+| `ListedProduct from Product where available = true refreshed daily at 02:00 :: "…" { title = name }` | `copies: [ { target: ListedProduct, source: Product, where: "available = true", refresh: { every: 1d, at: "02:00" }, description, fields: [ { field: title, from: name } ] } ]` |
+| `refreshed every 6h at 01:30` · `after 1h .. 3d` · `after 2d` | `refresh: { every: 6h, at: "01:30" }` · `after: { min: 1h, max: 3d }` · `after: { min: 2d }` |
+| `amount = price.amount mistyped 2%` · `label = name retyped` · `catalogueRef = omitted 30%` | `{ field: amount, from: price.amount, drift: { kind: mistyped, rate: 0.02 } }` · `drift: { kind: retyped }` · `{ field: catalogueRef, drift: { kind: omitted, rate: 0.3 } }` |
 | `vocabulary { locale fr  pack "p.json" }` | `vocabulary: { locale: fr, pack: p.json }` |
 | `Product.name words "w.txt"` · `words [ "a", "b" ]` | `vocabulary: { words: [ { field: Product.name, file: w.txt } ] }` · `values: [a, b]` |
 | `Iban as iban` · `Customer.contact as phone :: "…"` | `vocabulary: { bindings: [ { target: Iban, kind: iban } ] }` · `description` |
@@ -564,7 +744,7 @@ options:
 | `Book.title grammar "t.json" by Book.genre` | `vocabulary: { grammars: [ { field: Book.title, file: t.json, by: Book.genre } ] }` (`rules: { origin: [ … ] }` in place of `file`, which `.synth` prints as a file named after the field) |
 | `alpha 2` · `decimals 2` · `null-rate 5%` · `default-dwell 1d` | `options: { alpha, decimals, nullRate: 0.05, defaultDwell: 1d }` |
 | `dwell { draft --> confirmed : 4h }` | `options: { dwell: { "draft->confirmed": 4h } }` |
-| `reaction-latency 30s` · `rejections 3` | `options: { reactionLatency: 30s, rejections: 3 }` |
+| `reaction-latency 30s` · `rejections 3` · `recurring-events with-effects` | `options: { reactionLatency: 30s, rejections: 3, recurringEvents: with-effects }` |
 
 ### Rules of the document
 
@@ -573,7 +753,7 @@ options:
 - **Every key is known.** An unknown key is refused by name, with the closest known key: `unknown key "cout". Did you mean "count"?` (SYN-E022, and an error in a schema-aware editor).
 - **Fractions** are a number in `[0, 1]` or a percentage string such as `"72%"`. Readers turn percentages into numbers.
 - **Only what `.synth` can write.** Names are identifiers. `satisfies` ids are `REQ-…` identifiers. `per` takes `exactly`, or `min` and `max`. A dwell key joins two state names, `draft->confirmed`. Dates are ISO dates or date-times, and a date-time without an offset is UTC. This is what keeps conversion lossless.
-- **Canonical writing.** Keys come in the order of the table above, with `kind` and `name` first in an outcome and `description` and `satisfies` last. Indentation is two spaces. Empty `outcomes`, `givens`, `vocabulary`, `distributions` and `options` are left out. The parser and synthy write the same bytes for the same scenario, apart from the `parser` header.
+- **Canonical writing.** Keys come in the order of the table above, with `kind` and `name` first in an outcome and `description` and `satisfies` last. Indentation is two spaces. Empty `outcomes`, `givens`, `pins`, `copies`, `vocabulary`, `distributions` and `options` are left out. The parser and synthy write the same bytes for the same scenario, apart from the `parser` header.
 
 A JSON Schema cannot state that `horizon.from` precedes `horizon.to`, that `min` does not exceed `max`, or that `2025-02-30` is not a date. synthy refuses those when it reads the document. Whether names resolve and figures add up is `synthy check`, in every encoding.
 
@@ -641,6 +821,9 @@ The generator refuses only on arithmetic impossibility and dangling references, 
 | `SYN-E024` | the vocabulary names an unknown locale or a malformed pack; a word list does not fit its field (not text, too long, against the pattern, too few words for a unique field); a grammar is given to a field that is not text or already has a word list, is not a grammar (a symbol without texts, an undefined `#symbol#`, an unknown modifier), or cannot start (no origin, no symbol for a value of `by`); a binding names an unknown kind, a target it cannot apply to, or a kind whose values cannot fit the field's lengths or pattern |
 | `SYN-E025` | a distribution does not fit its field, has a parameter out of range or a median outside the bounds, shapes text that has no word list, lists `among` values the field cannot hold or weights that do not sum to 1, reads in its condition what a condition cannot (another entity than the row's own or its per parent, a reference itself, a path through an inferred key or through two references, a derived column, a date or decimal, a value the field cannot hold, a field inside the value it decides), copies with `from` what a copy cannot (a source on the row itself, through two references or an inferred key, a collection, a type other than the field's; the identity or a reference as the field), or repeats a field and condition |
 | `SYN-E026` | the conditional rules and grammars of one entity read each other in a cycle, so no order draws each field after the ones it reads |
+| `SYN-E027` | a pin does not fit the model (Pin, Contradictions) |
+| `SYN-E028` | a pin contradicts a population or an outcome (Pin, Contradictions) |
+| `SYN-E029` | a copy does not resolve or does not hold (Copy, Codes) |
 
 Warnings (`SYN-Wxxx`) report what the generator decided for the author:
 
@@ -657,14 +840,17 @@ Warnings (`SYN-Wxxx`) report what the generator decided for the author:
 | `SYN-W009` | a scenario without any population |
 | `SYN-W010` | a `$schema` naming a format version it does not read |
 | `SYN-W011` | a reaction or temporal event it does not carry out |
-| `SYN-W012` | a rejection-level invariant it only checks |
+| `SYN-W012` | a rejection-level invariant it only checks, on an entity or on a value type held as a field |
 | `SYN-W013` | a declaration that never applies: a distribution rule, a word list or a grammar on a column an outcome sets, a given supplies or an invariant computes; a median or an `among` on a summed column; `since` on an entity without a clock |
 | `SYN-W014` | a column of a given file that matches no field: it is ignored |
 | `SYN-W015` | an enum of a value type with no given instance for some members |
 | `SYN-W016` | a pattern synthy cannot generate from (lookaround, backreference, `\b`, `\p{…}`): its values may not match, and no question asks about it |
 | `SYN-W017` | a value type or field named like a kind whose values its pattern or lengths rule out: it follows the pattern or its name instead |
+| `SYN-W018` | a pin that breaks a rule of the model, kept as stated |
+| `SYN-W019` | an asynchronous projection without a schedule: copied at each change of its source |
+| `SYN-W020` | a pin's note and a rule of the model check the same slot of the same instance: both are kept, and may disagree |
 
-The Langium language server raises the same codes at edit time, including for a name that does not resolve: `SYN-E001` for an entity, `SYN-E005` for a path segment, `SYN-E007`, `SYN-E008` and `SYN-E009` for a member, a machine or a state, `SYN-E023` for a given's column. A `.synth` that is clean in the editor is one the generator accepts. `synthy explain <code>`, and the `explain_conflict` tool of synthy's MCP server, give each code's rule, its usual causes, what to change and a before/after written against the orders example.
+The Langium language server raises the same codes at edit time, including for a name that does not resolve: `SYN-E001` for an entity, `SYN-E005` for a path segment, `SYN-E007`, `SYN-E008` and `SYN-E009` for a member, a machine or a state, `SYN-E023` for a given's column, `SYN-E027` for a pin's names and `SYN-E029` for a copy's. A `.synth` that is clean in the editor is one the generator accepts. `synthy explain <code>`, and the `explain_conflict` tool of synthy's MCP server, give each code's rule, its usual causes, what to change and a before/after written against the orders example.
 
 ## Requirement Traceability
 
