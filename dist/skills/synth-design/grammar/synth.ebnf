@@ -35,6 +35,8 @@ scenarioDef      = "scenario" , scenarioName , [ description ] , "{"
                  , populationsBlock
                  , [ outcomesBlock ]
                  , [ givensBlock ]
+                 , [ pinsBlock ]
+                 , [ copiesBlock ]
                  , [ vocabularyBlock ]
                  , [ distributionsBlock ]
                  , [ optionsBlock ]
@@ -162,6 +164,68 @@ rowValue         = stringLiteral | number | booleanLiteral | "null" | rowLiteral
 rowArray         = "[" , [ rowValue , { [ "," ] , rowValue } ] , "]" ;
 
 // -----------------------------------------------------------------------------
+// Pins  (metamodel: Pin)
+//
+// The individuals a story is about: one named row each, among the rows the
+// generator draws. Its identity when given, its label, values, links, history
+// and notes are fixed; everything else is drawn.
+// -----------------------------------------------------------------------------
+
+pinsBlock        = "pins" , "{" , { comment | pinDecl } , "}" ;
+
+pinDecl          = pinKey , "=" , entityRef
+                 , [ "copy" , "of" , pinKey ]                    // a row of a copy's target: the copy of that pinned source row
+                 , [ "id" , ( stringLiteral | number ) ]       // a value-typed identity as its compact text
+                 , [ "in" , pinKey , "." , memberRef ]
+                 , [ "label" , stringLiteral ]
+                 , [ description ]
+                 , [ "{" , { comment | pinValue | pinLink | pinHistory | pinNote } , "}" ] ;
+
+pinKey           = memberName ;                    // never `none`
+pinValue         = memberRef , { "." , memberRef } , "=" , pinValueExpr , [ description ] , [ "," ] ;   // a description labels a value taken from another pin
+// A given row's value, a date, an instant or a duration written bare, an enum
+// member by its name, `none` (null: a member named none is written in quotes),
+// or the value another pin holds.
+pinValueExpr     = rowValue | dateTime | date | duration | memberName | "none"
+                 | pinKey , "." , memberRef , { "." , memberRef } ;
+pinLink          = memberRef , "->" , ( pinKey | "none" | "[" , [ pinKey , { [ "," ] , pinKey } ] , "]" ) , [ "," ] ;
+pinHistory       = "history" , "{" , { comment | historyEntry } , "}" ;
+historyEntry     = [ memberName , "." ] , stateRef , "at" , instantLiteral , [ "on" , stringLiteral ] , [ "," ] ;   // Machine.state, else the first machine's
+pinNote          = "note" , [ memberRef , { "." , memberRef } ] , stringLiteral , [ stringLiteral ] , [ "broken" ] , [ "," ] ;   // holds unless broken
+
+// -----------------------------------------------------------------------------
+// Copies  (metamodel: Copy)
+//
+// How the rows of one entity mirror the rows of another, field by field: a
+// projection refreshed on a schedule (a read-only entity), or a re-entry typed
+// again after a delay. A copy's paths and condition are read on the source row,
+// without the source's name.
+// -----------------------------------------------------------------------------
+
+copiesBlock      = "copies" , "{" , { comment | copyDecl } , "}" ;
+
+copyDecl         = entityRef , "from" , entityRef
+                 , [ "where" , copyCondition ]
+                 , [ copySchedule | copyDelay ]
+                 , [ description ]
+                 , "{" , { comment | copyField } , "}" ;
+
+copySchedule     = "refreshed" , ( "daily" , "at" , clockTime
+                                 | "every" , durationText , [ "at" , clockTime ] ) ;
+copyDelay        = "after" , durationText , [ ".." , durationText ] ;
+copyField        = memberRef , "=" , ( "omitted" , [ fraction ] | copyPath , [ drift ] ) , [ "," ] ;   // "omitted" first: a source field of that name cannot be copied
+copyPath         = memberRef , { "." , memberRef } ;
+drift            = "retyped" , [ fraction ] | "mistyped" , fraction ;
+
+// A rate's predicate whose atoms are copy paths.
+copyCondition    = copyAnd , { "or" , copyAnd } ;
+copyAnd          = copyUnary , { "and" , copyUnary } ;
+copyUnary        = "not" , copyUnary | "(" , copyCondition , ")" | copyAtom ;
+copyAtom         = copyPath , [ ( "=" | "!=" ) , ( memberRef | booleanLiteral ) ] ;
+
+clockTime        = time | stringLiteral ;
+
+// -----------------------------------------------------------------------------
 // Vocabulary  (metamodel: Vocabulary)
 // -----------------------------------------------------------------------------
 
@@ -230,7 +294,8 @@ optionEntry      = "alpha" , number
                  | "default-dwell" , durationText
                  | dwellBlock
                  | "reaction-latency" , durationText    // longest delay between an event and the command a reaction issues
-                 | "rejections" , number ;              // commands per precondition that must be refused
+                 | "rejections" , number                // commands per precondition that must be refused
+                 | "recurring-events" , ( "all" | "with-effects" ) ;   // keep a recurring temporal event everywhere, or only where it causes a step the document holds
 
 // Mean dwell per transition, written with the machine's own arrow.
 dwellBlock       = "dwell" , "{" , { comment | dwellEntry } , "}" ;
@@ -260,7 +325,9 @@ keywordAsIdent   = "count" | "per" | "by" | "rows" | "over" | "csv" | "json" | "
                  | "curve" | "total" | "share" | "mix" | "rate" | "rollup" | "exactly" | "from"
                  | "day" | "week" | "month" | "quarter" | "year" | "given" | "rejections"
                  | "vocabulary" | "locale" | "pack" | "words" | "distributions" | "uniform" | "lognormal"
-                 | "median" | "sigma" | "zipf" | "since" | "as" | "when" | "among" | "grammar" ;
+                 | "median" | "sigma" | "zipf" | "since" | "as" | "when" | "among" | "grammar"
+                 | "pins" | "id" | "label" | "in" | "history" | "at" | "on" | "note" | "copy" | "of" | "broken" | "all"
+                 | "copies" | "where" | "refreshed" | "daily" | "every" | "after" | "retyped" | "mistyped" | "omitted" ;
 
 // -----------------------------------------------------------------------------
 // Shared with the domain grammar (src/grammars/domain.ebnf)
@@ -297,6 +364,7 @@ date             = digit , digit , digit , digit , "-" , digit , digit , [ "-" ,
 dateTime         = date , "T" , digit , digit , ":" , digit , digit , [ ":" , digit , digit , [ "." , digit , { digit } ] ] , [ "Z" | ( "+" | "-" ) , digit , digit , ":" , digit , digit ] ;
 periodLiteral    = digit , digit , digit , digit , "-" , ( "W" , digit , digit | "Q" , ( "1" | "2" | "3" | "4" ) ) ;
 duration         = digit , { digit } , [ "." , digit , { digit } ] , ( "ms" | "min" | "s" | "h" | "d" | "w" ) ;
+time             = digit , digit , ":" , digit , digit ;          // hh:mm, a time of day
 comment          = "//" , { character - newline } , newline
                  | "#" , { character - newline } , newline ;
 
@@ -393,6 +461,46 @@ comment          = "//" , { character - newline } , newline
 //     integer; durations are readable.                                    (SYN-E015)
 // 18. A dwell names a transition some machine of the domain declares (warning otherwise).
 // 19. An outcome name is a camelCase identifier; `satisfies` ids are REQ-… identifiers.
+// 20. A pin's key is unique and is not `none`; its identity is of the identity's
+//     type and no other pin of its class has it (a value type has none); its
+//     values are of their slots' kinds, enum members of their enums, on slots of
+//     its own class (a reference is linked with ->); a value taken from another
+//     pin names a pin and a slot of its class of the same type (an identity
+//     typed by a value of one member reads as that member), and only such a
+//     value carries a description (of the pair); a pin's own identity taken
+//     from another pin is a value that pin states (its `id` for its identity),
+//     equal to the pin's own `id` if it has one; a link points a
+//     reference at pins of the class it accepts (for a read-only entity read by
+//     synchronous query, of the source its copy names), one unless it allows
+//     several;
+//     `in` names a pin and one of its collections holding the pin's class; a
+//     history goes from [*] through transitions of the class's machine, `on`
+//     naming the one taken when several join two states, its instants never
+//     going back and never after as-of (before the horizon they may: an
+//     instance has a past), its states those of the first machine; a value
+//     of the field the machine drives is the history's last state; a note
+//     names a slot of the class; `copy of` names a pin.               (SYN-E027)
+//     A value outside a bound, a length or a pattern of the model is kept as
+//     stated.                                                           (SYN-W018)
+// 21. A count population holds at least its pins; a pin of a per row source has
+//     `in` (an aggregate's unnamed collection is named as its expressions name it,
+//     else after the child), or, when its parent holds no collection of it, its
+//     own link back to the parent; an owner holds no more pins than the per
+//     range allows. A pin of a
+//     copy's target is `copy of` a pin of the copy's source class, one per
+//     source row, with no `in` and no history, with no values or links for a
+//     projection, and no `id` when the copy maps the identity.         (SYN-E028)
+// 22. A copy's source is an entity or aggregate of another bounded context; a
+//     projection (refreshed) is for a read-only entity, its source of the context
+//     the target is sourced-from, a re-entry (after) for one that is not; not
+//     both; a target read by synchronous query takes no schedule; the target has
+//     no population; each field once, of a type the target holds, read on the
+//     source row or through one reference, never a reference itself; retyped
+//     and mistyped vary a string or a number (never a uuid); a drift rate is in (0, 100%]; the
+//     condition reads enums and booleans of the source row; copies copy each
+//     other in no cycle.                                                 (SYN-E029)
+// 23. An asynchronous projection without a schedule is copied at each change of
+//     its source (warning).                                              (SYN-W019)
 //
 // The same document stored as JSON or YAML is described by the JSON Schema
 // src/schemas/synth-scenario.schema.json (SYNTH-METAMODEL.md, Storage formats);

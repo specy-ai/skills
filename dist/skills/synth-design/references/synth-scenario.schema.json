@@ -107,6 +107,20 @@
         "$ref": "#/$defs/given"
       }
     },
+    "pins": {
+      "type": "array",
+      "description": "The individuals a story is about: one named row each, among the rows the generator draws. Its identity when given, its label, values, links, history and notes are fixed; everything else is drawn (SYNTH-METAMODEL.md, Pin).",
+      "items": {
+        "$ref": "#/$defs/pin"
+      }
+    },
+    "copies": {
+      "type": "array",
+      "description": "How the rows of one entity mirror the rows of another, field by field: a projection refreshed on a schedule (a read-only entity), or a re-entry typed again after a delay (SYNTH-METAMODEL.md, Copy).",
+      "items": {
+        "$ref": "#/$defs/copy"
+      }
+    },
     "vocabulary": {
       "$ref": "#/$defs/vocabulary"
     },
@@ -1355,6 +1369,13 @@
           "type": "integer",
           "minimum": 0,
           "description": "Commands to generate per precondition that must be rejected: negative fixtures (3 when omitted, 0 for none)."
+        },
+        "recurringEvents": {
+          "enum": [
+            "all",
+            "with-effects"
+          ],
+          "description": "all (the default): every occurrence of a recurring temporal event; with-effects: only those that cause a step the document holds."
         }
       }
     },
@@ -1362,6 +1383,367 @@
       "type": "string",
       "description": "A path from a row source to one of its fields: Product.name, Customer.shippingAddress.city.",
       "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+$"
+    },
+    "pin": {
+      "type": "object",
+      "description": "One individual the scenario states: a row of its row source, among the drawn ones. Read as a given row is (each value checked against the model), then kept fixed.",
+      "required": [
+        "key",
+        "entity"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/identifier",
+          "description": "The pin's handle, unique in the scenario, used by links, by in and by values taken from it. Not data; never none."
+        },
+        "entity": {
+          "$ref": "#/$defs/identifier",
+          "description": "The entity, aggregate, read-only entity or value type the pin is a row of."
+        },
+        "copyOf": {
+          "$ref": "#/$defs/identifier",
+          "description": "For a row of a copy's target: the key of the pinned source row it is the copy of. Its class is the copy's source; the fields the pin states replace what the copy would write."
+        },
+        "id": {
+          "description": "The identity, when given (drawn otherwise, the same for the same seed): a text or a number, a value-typed identity as its compact text.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "in": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "<pinKey>.<collection>: the pin is an element of that collection of another pin (a child entity in its aggregate, an element of an owned collection of values)."
+        },
+        "label": {
+          "type": "string",
+          "description": "A short human handle; the generation writes it as the individual's $label."
+        },
+        "description": {
+          "type": "string",
+          "description": "A sentence about the instance for a reader; the generation writes it as $description."
+        },
+        "values": {
+          "type": "object",
+          "description": "Slot paths (dotted for members of a value) to values, in a given row's spelling: null for none, { \"$pin\": \"key.path\" } for the value another pin holds.",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/pinValue"
+          }
+        },
+        "links": {
+          "type": "object",
+          "description": "References of the pin's class to the pins they point at: a key, null (none), or a list of keys for a reference that allows several.",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/identifier"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/identifier"
+                }
+              }
+            ]
+          }
+        },
+        "history": {
+          "type": "array",
+          "description": "The states the instance went through, the first reached from [*], each at its instant; on names the operation when several transitions join two consecutive states.",
+          "items": {
+            "type": "object",
+            "required": [
+              "state",
+              "at"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?$",
+                "description": "A state of the class's first machine, or Machine.state."
+              },
+              "at": {
+                "$ref": "#/$defs/instant"
+              },
+              "on": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The operation of the transition taken, by its label or name."
+              }
+            }
+          }
+        },
+        "notes": {
+          "type": "array",
+          "description": "Statements of the author about the instance, or one of its slots, which no tool evaluates: the generation writes each as a check with the author's verdict, holding unless the note says broken (holds: false).",
+          "items": {
+            "type": "object",
+            "required": [
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "detail": {
+                "type": "string"
+              },
+              "holds": {
+                "const": false,
+                "description": "false for a note that says broken; absent, the note holds."
+              }
+            }
+          }
+        }
+      }
+    },
+    "pinValue": {
+      "description": "A pin's value in a given row's spelling: a text (an enum member, a date, an instant), a number, a boolean, null (none), an object of a value type's members, a list; or the value another pin holds.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array"
+        },
+        {
+          "$ref": "#/$defs/pinReference"
+        },
+        {
+          "type": "object",
+          "not": {
+            "required": [
+              "$pin"
+            ]
+          }
+        }
+      ]
+    },
+    "pinReference": {
+      "type": "object",
+      "description": "The value another pin holds: <pinKey>.<slot path>. The two stay equal by construction.",
+      "required": [
+        "$pin"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "$pin": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+$"
+        },
+        "description": {
+          "type": "string",
+          "description": "A label of the pair this value makes with the one it is taken from."
+        }
+      }
+    },
+    "copy": {
+      "type": "object",
+      "description": "The rows of target mirror the rows of source, field by field. With refresh, a projection that follows its source (a read-only entity); with after, a re-entry typed again once (an entity someone writes). Paths and the condition are read on the source row.",
+      "required": [
+        "target",
+        "source",
+        "fields"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/identifier",
+          "description": "The entity whose rows are copies; its population is the copy's."
+        },
+        "source": {
+          "$ref": "#/$defs/identifier",
+          "description": "The entity they copy, of another bounded context."
+        },
+        "where": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The source rows that have a copy: a rate predicate over the source row's own fields and state, its paths without the source's name (available = true).",
+          "pattern": "^\\s*(not\\s+|\\(\\s*)*[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*(\\s*!?=\\s*(\"[A-Za-z_][A-Za-z0-9_]*\"|'[A-Za-z_][A-Za-z0-9_]*'|[A-Za-z_][A-Za-z0-9_]*))?(\\s*\\))*(\\s+(and|or)\\s+(not\\s+|\\(\\s*)*[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*(\\s*!?=\\s*(\"[A-Za-z_][A-Za-z0-9_]*\"|'[A-Za-z_][A-Za-z0-9_]*'|[A-Za-z_][A-Za-z0-9_]*))?(\\s*\\))*)*\\s*$"
+        },
+        "refresh": {
+          "type": "object",
+          "description": "The schedule of a projection's runs: every duration from the horizon's start, at a time of day (daily at 02:00 is { every: 1d, at: 02:00 }).",
+          "required": [
+            "every"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "every": {
+              "$ref": "#/$defs/duration"
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            }
+          }
+        },
+        "after": {
+          "type": "object",
+          "description": "The delay of a re-entry after its source row is selected, drawn in [min, max]; min alone is a fixed delay.",
+          "required": [
+            "min"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "min": {
+              "$ref": "#/$defs/duration"
+            },
+            "max": {
+              "$ref": "#/$defs/duration"
+            }
+          }
+        },
+        "description": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "description": "The target's copied fields; the others are drawn.",
+          "items": {
+            "$ref": "#/$defs/copyField"
+          }
+        }
+      },
+      "not": {
+        "required": [
+          "refresh",
+          "after"
+        ]
+      }
+    },
+    "copyField": {
+      "type": "object",
+      "description": "A field of the target, the path on the source it copies, and its drift; without from, the field is omitted (left empty).",
+      "required": [
+        "field"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "$ref": "#/$defs/identifier"
+        },
+        "from": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+          "description": "A path on the source row: a field, a member of a value, a field through one reference."
+        },
+        "drift": {
+          "$ref": "#/$defs/drift"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "not": {
+              "required": [
+                "from"
+              ]
+            }
+          },
+          "then": {
+            "required": [
+              "drift"
+            ],
+            "properties": {
+              "drift": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "omitted"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "from"
+            ]
+          },
+          "then": {
+            "properties": {
+              "drift": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "retyped",
+                      "mistyped"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drift": {
+      "type": "object",
+      "description": "retyped: written again by hand, on every row or on rate of them; mistyped: one character or digit changed on rate of the rows; omitted: left empty, on every row or on rate of them.",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "retyped",
+            "mistyped",
+            "omitted"
+          ]
+        },
+        "rate": {
+          "$ref": "#/$defs/fraction"
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "mistyped"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "rate"
+        ]
+      }
     }
   }
 }
