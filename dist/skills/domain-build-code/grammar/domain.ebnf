@@ -318,6 +318,7 @@ safeForeachClause = "foreach" , dotPath , "as" , identifier , "{"
 // states and invariants of the root directly. There is no separate `root` clause:
 // `entities { }` lists the NON-ROOT children of the cluster, which are reachable
 // only by navigating from the aggregate and derive no repository of their own.
+// They are 0..n: an aggregate without the clause is the cluster of its root alone.
 // -----------------------------------------------------------------------------
 
 aggregateDef     = "aggregate" , typeName , [ description ] , [ metadataBlock ] , "{"
@@ -325,7 +326,7 @@ aggregateDef     = "aggregate" , typeName , [ description ] , [ metadataBlock ] 
                  ,   identityDecl
                  , [ duplicateDetectionBlock ]
                  ,   fieldsBlock
-                 ,   "entities" , "{" , typeName , { typeName } , "}"
+                 , [ "entities" , "{" , typeName , { typeName } , "}" ]
                  , [ referencesBlock ]
                  , [ operationsBlock ]
                  , [ statesBlock ]

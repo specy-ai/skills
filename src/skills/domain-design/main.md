@@ -106,7 +106,7 @@ Ask:
 
 Produce:
 - `entity` blocks with `identity`, `fields` (typed as primitives, value types, or entity references), and a `references { }` block carrying explicit cardinality
-- `aggregate` blocks — **the aggregate IS its root**: it carries the root's `identity`, `fields`, `operations` and `states` directly, and lists its non-root children in a non-empty `entities { }`. There is no `root` clause; a cluster with no children is an `entity`, not an aggregate.
+- `aggregate` blocks — **the aggregate IS its root**: it carries the root's `identity`, `fields`, `operations` and `states` directly, and lists its non-root children (0..n) in `entities { }`. There is no `root` clause; an aggregate without children omits the block.
 - `read-only entity` blocks for master data owned elsewhere (`sourced-from`, `synced-via`, `projected-by`) — no `sets`, `creates` or `emits` on them
 - `value` blocks for immutable, identity-less concepts
 

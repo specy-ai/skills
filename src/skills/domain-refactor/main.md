@@ -100,8 +100,8 @@ Each entry is a common shape in extracted models and its proper DDD treatment. U
 - **Anemic or god entity** (data bag with no behaviour, or one entity doing everything) → behaviour-rich
   entities with operations, gathered into a **tight aggregate** whose boundary is justified by a shared
   invariant. The aggregate **is** its root — it carries the identity, fields, operations and states
-  directly, and `entities { }` lists only its non-root children (a cluster with no children is an
-  `entity`, not an aggregate). Prefer small aggregates; if one grows past ~4 entities, justify the
+  directly, and `entities { }` lists only its non-root children (0..n; an aggregate without children
+  omits the block). Prefer small aggregates; if one grows past ~4 entities, justify the
   boundary explicitly (what consistency rule forces them to commit together?) rather than treating the
   size as a target.
 - **Primitive obsession** (raw `decimal`/`string`/flag-`boolean` carrying domain meaning) → **value

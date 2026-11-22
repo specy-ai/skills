@@ -242,7 +242,7 @@ When Test 2 detects an audit request ("What's missing?"), run this checklist. **
 | Domain/application/infrastructure services never called | Services declared but never referenced in any operation |
 | Interfaces exposing non-existent operations | `api interface` whose `exposes` points to operations that don't exist |
 | SPI without a provider | `spi interface` with no `describes`, or a provider with no matching `described-by` |
-| Aggregate without children | Aggregate with an empty or missing `entities { }` — with no non-root children it should be an `entity` |
+| Aggregate listing itself | Aggregate naming itself in its own `entities { }` — it is its own root; the block names only non-root children, and an aggregate without any omits it |
 | Duplicate detection rules missing | Entities with natural keys but no `duplicate detection` block |
 | Temporal events with guard gaps | Temporal events where guard condition may not cover all edge cases |
 | Unresolved `// UNCLEAR` | UNCLEAR markers still present in the models |
@@ -562,8 +562,8 @@ aggregate Name :: "description" {
 | Rule | Detail |
 |------|--------|
 | It IS the root | The aggregate declares its own `identity` and `fields`. Do not declare a separate root entity. |
-| `entities { }` | Required, non-empty — the **non-root children** of the cluster. An aggregate must not list itself. |
-| No children? | Then it is not an aggregate. Make it an `entity`. |
+| `entities { }` | The **non-root children** of the cluster, 0..n. An aggregate must not list itself. |
+| No children? | Omit `entities { }`: the aggregate is the cluster of its root alone, still the unit of consistency and of its repository. |
 | Repository | Only the aggregate derives a repository. Child entities are reached by navigating from it. |
 
 ---
