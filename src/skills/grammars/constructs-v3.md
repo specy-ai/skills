@@ -173,8 +173,8 @@ aggregate Name :: "description" {
 | Rule | Detail |
 |------|--------|
 | It IS the root | The aggregate declares its own `identity` and `fields`. Do not declare a separate root entity. |
-| `entities { }` | Required, non-empty — the **non-root children** of the cluster. An aggregate must not list itself. |
-| No children? | Then it is not an aggregate. Make it an `entity`. |
+| `entities { }` | The **non-root children** of the cluster, 0..n. An aggregate must not list itself. |
+| No children? | Omit `entities { }`: the aggregate is the cluster of its root alone, still the unit of consistency and of its repository. |
 | Repository | Only the aggregate derives a repository. Child entities are reached by navigating from it. |
 
 ---

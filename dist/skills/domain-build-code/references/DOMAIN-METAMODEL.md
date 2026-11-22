@@ -421,7 +421,7 @@ Relations:
 A group of entities with a designated root among that entities (the aggregate itself) that enforces the integrity of the whole. All state changes pass through the root; every operation evaluates the aggregate's invariants. An aggregate is itself an entity — all entity rules apply.
 
 Relations (in addition to all entity relations):
-- 1..n "contains" relation with entities (the cluster of entities inside the aggregate boundary, excluding the root as it is the aggregate)
+- 0..n "contains" relation with entities (the cluster of entities inside the aggregate boundary, excluding the root as it is the aggregate; an aggregate without any is the cluster of its root alone, still the unit of consistency, of its invariants and of its repository)
 - 0..n "constrained by" relation with invariants (aggregate-level invariants that span the whole cluster)
 
 ## Repository
