@@ -1,0 +1,54 @@
+# Stubs report — orders.domain (specy:domain-stubs)
+
+Model: ../metamodels/examples/ecommerce/v2/orders.domain
+Before: 16 executable, 6 with a stub, 0 not executable
+After:  16 executable, 6 with a stub, 0 not executable — all 6 with a written stub (OPS-S05)
+With proposal 1 applied (on a copy): 17 executable, 6 with a stub, 0 not executable
+
+## With a stub
+
+- NotificationService.notifyCustomer — OPS-S01
+  stubbed: orders.stubs/NotificationService.notifyCustomer.ts. Decides: a call naming a customer the
+  state does not hold fails the step (service-failure); a suspended or closed customer is notified,
+  the model not saying otherwise.
+- Order."Cancel an order on payment failure" — OPS-S01
+  stubbed: the notifyCustomer stub stands in (OPS-S05).
+- Order."Notify customer when order is confirmed" — OPS-S01, OPS-S02, OPS-W01
+  stubbed: the notifyCustomer stub (OPS-S01).
+  changed: proposal 1 of orders.proposals.md declares Shipping (OPS-S02), pending the owner.
+  left: OPS-W01, it changes nothing by design; OrderConfirmationNotified is its effect.
+- Order."Notify customer of delivery" — OPS-S01, OPS-W01
+  stubbed: the notifyCustomer stub. left: OPS-W01, as above (OrderDeliveryNotified).
+- Payment."Handle payment failure" — OPS-S01
+  stubbed: the notifyCustomer stub.
+- Payment."Notify customer of refund" — OPS-S01, OPS-W01
+  stubbed: the notifyCustomer stub. left: OPS-W01, as above (PaymentRefundNotified).
+
+## Advisories on executable elements
+
+- Order."Confirm an order after payment", Order."Ship a confirmed order" — OPS-W04
+  left: "resolves Payment from Order" may find several payments and takes the latest. One payment per
+  order is the practice here; a reference from the order to its current payment would say it in the
+  model, at the cost of setting it in "Process payment for an order". Not proposed.
+- event PaymentFailed — OPS-W09
+  left: an external event from the payment provider; it arrives by injection, by design.
+
+## Missing for a plausible default
+
+Nothing: every gap is stubbed or proposed.
+
+## A stub at work
+
+Through `specy run --stubs example`, one command for each of the five operations that
+notify (NotifyOrderConfirmation, NotifyOrderDelivery, CancelAfterPaymentFailure, HandlePaymentFailure,
+NotifyPaymentRefund): five accepted steps, each with its call to NotificationService.notifyCustomer answered by
+the written stub, and `stubs` listing it once with its file, its sha256 and `author: "agent"`. Two runs from the
+same generation give the same log.
+
+## Reproduce
+
+    specy report ../metamodels/examples/ecommerce/v2/orders.domain --json
+    specy stub-types ../metamodels/examples/ecommerce/v2/orders.domain -o example/orders.stub-types.ts
+    specy report ../metamodels/examples/ecommerce/v2/orders.domain --stubs example --json
+    specy instances ../metamodels/examples/ecommerce/v2/orders.domain --seed 42 -o orders.generation.json
+    specy run orders.generation.json --stubs example --command '{"command": "NotifyOrderConfirmation", "arguments": {"orderId": "…"}}'
