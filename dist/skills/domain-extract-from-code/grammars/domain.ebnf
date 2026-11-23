@@ -281,11 +281,24 @@ readOnlyEntityDef = "read-only" , "entity" , typeName
                   , [ invariantsBlock ]
                   , "}" ;
 
-sourcedFromClause = "sourced-from" , ( typeName | stringLiteral ) ;
+// The source: a context or an external system, then, for a context of the model,
+// the entity the read-only entity is a copy of (`Ordering.Product`). The map says
+// which field of the source each slot takes (`title = name`); a slot it leaves out
+// takes the source's field of the same name.
+sourcedFromClause = "sourced-from" , ( typeName | stringLiteral ) , [ "." , typeName ]
+                  , [ "{" , [ sourceMapEntry , { [ "," ] , sourceMapEntry } ] , "}" ] ;
 
+sourceMapEntry    = fieldName , "=" , identifier , { "." , identifier } ;
+
+// An asynchronous projection says when it is refreshed: after each change of a
+// source instance (`on change`, the default), or on a schedule (a cron expression).
 syncedViaClause   = "synced-via" , syncPattern ;
 
-syncPattern       = "synchronous-query" | "asynchronous-projection" ;
+syncPattern       = "synchronous-query"
+                  | "asynchronous-projection" , [ refreshClause ] ;
+
+refreshClause     = "on" , "change"
+                  | "every" , stringLiteral ;
 
 // The infrastructure service (an ACL adapter) that refreshes the local read-model.
 // Meaningful only with `synced-via asynchronous-projection`.
@@ -356,19 +369,22 @@ stateDef         = ( "state" | "final" ) , stateName , [ description ] , [ metad
 
 // A transition is triggered by an entity operation, so `on` must be able to name
 // EITHER form of operation: an internal one (identifier) or a command-triggered
-// one (its "Label" string).
+// one (its "Label" string), or that one by the command it handles (typeName): the
+// operation that command triggers.
 //
 // Conditions on a transition are named and 0..n — a precondition declares its
 // violation reason, exactly as on an operation (metamodel: Condition).
+// A transition may declare the events it raises when it is taken, after those of
+// its operation: `pending --> failed on "Fail" { emits PaymentFailed { … } }`.
 transitionDef    = transitionSource , "-->" , stateName , "on" , operationRef
                  , [ description ] , [ metadataBlock ]
-                 , [ "{" , [ satisfiesDecl ] , { conditionClause | comment } , "}" ] ;
+                 , [ "{" , [ satisfiesDecl ] , { conditionClause | comment } , { emitsClause | comment } , "}" ] ;
 
 transitionSource = "[*]" | stateName ;
 
 stateName        = identifier ;
 
-operationRef     = identifier | stringLiteral ;
+operationRef     = identifier | typeName | stringLiteral ;
 
 // -----------------------------------------------------------------------------
 // Operations  (metamodel: Operation)
@@ -428,11 +444,12 @@ operationClause  = preconditionClause
 
 conditionClause  = preconditionClause | postconditionClause ;
 
+// `raising` names the error event a refusal by this precondition raises.
 preconditionClause  = "precondition" , conditionName
                     , [ description ] , [ metadataBlock ] , "{"
                     , [ satisfiesDecl ]
                     , expression
-                    , "}" , "rejects" , stringLiteral ;
+                    , "}" , "rejects" , stringLiteral , [ "raising" , typeName ] ;
 
 postconditionClause = "postcondition" , conditionName
                     , [ description ] , [ metadataBlock ] , "{"
@@ -676,11 +693,13 @@ repositoryDef    = [ "read-only" ] , "repository" , typeName , "for" , typeName
 // A reaction with no guard fires on every occurrence of its trigger.
 // -----------------------------------------------------------------------------
 
+// The command's fields may be mapped from the event (`event.<field>`) and from the
+// instance it is about; a field left out is filled by name.
 reactionDef      = "reaction" , typeName , [ description ] , [ metadataBlock ] , "{"
                  , [ satisfiesDecl ]
                  ,   "triggered-by" , typeName , { "," , typeName }
                  , [ guardBlock ]
-                 ,   "effects" , typeName
+                 ,   "effects" , typeName , [ "{" , { assignmentClause } , "}" ]
                  , "}" ;
 
 // -----------------------------------------------------------------------------
@@ -831,6 +850,7 @@ constraint       = "required"
                  | "minLength" , "(" , unsignedInteger , ")"
                  | "maxLength" , "(" , unsignedInteger , ")"
                  | "pattern" , "(" , stringLiteral , ")"
+                 | "scale" , "(" , unsignedInteger , ")"      (* a decimal field: its decimals *)
                  | "past"
                  | "future"
                  | "pastOrPresent"
@@ -844,8 +864,11 @@ paramList        = paramDecl , { "," , paramDecl } ;
 
 paramDecl        = identifier , ":" , fieldType ;
 
-argList          = expression , { "," , expression }
-                 | namedArgList ;
+// A call's arguments are all named or all positional. `name = value` is a named
+// argument wherever both readings are possible; a comparison passed as a positional
+// argument is written in parentheses: `f((a = b))`.
+argList          = namedArgList
+                 | expression , { "," , expression } ;
 
 namedArgList     = namedArg , { "," , namedArg } ;
 
@@ -933,16 +956,20 @@ quantifierExpr   = ( "exists" | "forall" ) , identifier , "in" , dotPath
 
 // A duration value. Needed by a relative temporal event's offset, e.g.
 //   offset ride.estimatedDriverArrivalTime + 5 minutes
-// Spaced form: `5 minutes`. Compact form: `5min`, `24h`, `2businessDays` — the
-// unit must be adjacent to the number (no whitespace).
+// Spaced form: `5 minutes`. Compact form: `5min`, `24h`, `30days`, `2businessDays` —
+// one lexical token, the unit adjacent to the number (no whitespace), followed by no
+// letter, digit or underscore. The compact units are no keywords: `d`, `h`, `s`, `w`,
+// `y` and `ms` are identifiers everywhere else.
 durationLiteral  = unsignedInteger , durationUnit
-                 | unsignedInteger , compactDurationUnit ;   (* no space allowed *)
+                 | compactDuration ;
 
 durationUnit     = "seconds" | "minutes" | "hours" | "days"
-                 | "weeks" | "months" | "years" ;
+                 | "weeks" | "months" | "years"
+                 | "min" | "businessDay" | "businessDays" ;
 
-compactDurationUnit = "ms" | "s" | "min" | "h" | "d" | "w" | "y"
-                    | "businessDay" | "businessDays" ;
+compactDuration  = unsignedInteger , ( durationUnit | compactDurationUnit ) ;   (* one token, no space *)
+
+compactDurationUnit = "ms" | "s" | "h" | "d" | "w" | "y" ;
 
 // A call. One production covers both a built-in function and a service call —
 // they are indistinguishable syntactically, and resolving which is which needs a
@@ -961,7 +988,7 @@ callExpr         = dotPath , "(" , [ argList ] , ")" ;
 
 dotPath          = pathSegment , { ( "." | "?." ) , pathSegment } ;
 
-pathSegment      = identifier , [ "[" , expression , "]" ] ;
+pathSegment      = identifier , [ "[" , expression , "]" ] ;   (* a quoted text is a literal, never a segment *)
 
 // -----------------------------------------------------------------------------
 // Value expressions (right-hand side of assignments, offsets, arguments)
@@ -1059,12 +1086,29 @@ newline          = "\n" ;
 //     by an entity, aggregate, domain service or application service of its module.
 // 10. An enum declared `of V` requires V to have exactly one `code` field.
 // 11. Recomputation heuristic: when a temporal event's `offset` or `instant`
-//     depends on a mutable value, some reaction must re-arm it when that value
-//     changes. Absence is a modeling gap, detectable by audit.
+//     depends on a mutable value, the deadline must follow that value: the event
+//     that changes it is (or raises) the reference event of a relative temporal
+//     event, or the value is the instant field of an absolute one. A reaction
+//     cannot re-arm a deadline. Absence is a modeling gap, detectable by audit.
 // 12. Every name in a context's `models` clause must be a subdomain declared by
 //     the organization the context belongs to.
 // 13. When an organization declares at least one subdomain, every one of its
 //     bounded contexts states `models` (1..n); a context that does not is
 //     reported. An organization that declares no subdomain is unconstrained, so
 //     models written before subdomains existed stay valid.
+// 14. `raising E` names an error event.
+// 15. A reaction's `effects C { … }` maps fields of C, each once.
+// 16. `sourced-from Context.Entity { slot = field }`: the entity is an entity or
+//     aggregate of that context, each slot a member of the read-only entity,
+//     mapped once, each field a member of the source entity.
+// 17. A refresh clause (`on change`, `every "…"`) is on an asynchronous
+//     projection; a schedule is a cron expression of five or six fields.
+// 18. `scale(n)` is on a decimal field, n a whole number.
+// 19. Advisory: a one-segment name in an expression names something the model
+//     declares (a field, reference, identity, parameter, variable, enum member,
+//     state, command binding or definition); a bare name is never a text. A
+//     name derived from an aggregate's child no reference names (`books` for
+//     `entities { Book }`) is read as that collection, and reported.
+// 20. Advisory: a type name in a field, identity or parameter is declared by a
+//     file of the model (the files of one organization, read together).
 // =============================================================================

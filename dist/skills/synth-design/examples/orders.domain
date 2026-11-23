@@ -60,7 +60,7 @@ module Orders :: "Order and payment lifecycle" {
         }
     }
 
-    value OrderLine {
+    value LineRequest :: "A line as the customer asks for it, in the command that places the order" {
         fields {
             productId : uuid
             quantity : int required min(1) max(1000)
@@ -95,7 +95,7 @@ module Orders :: "Order and payment lifecycle" {
 
     domain service PricingCalculator :: "Prices an order from its lines" {
         operations {
-            computeTotal(lines: list<OrderLine>) : Money :: "Compute total from order lines" {
+            computeTotal(lines: list<LineRequest>) : Money :: "Compute total from order lines" {
                 safe
                 returns sum(lines.total)
             }
@@ -114,7 +114,7 @@ module Orders :: "Order and payment lifecycle" {
             restock(lines: list<OrderLine>) :: "Restore stock for each cancelled order line" {
                 unsafe
                 foreach lines as line {
-                    resolves Product from line.productId
+                    resolves Product from line.product
                     Product.increase(line.quantity)
                 }
             }
@@ -159,7 +159,30 @@ module Orders :: "Order and payment lifecycle" {
         }
     }
 
-    entity Order :: "A customer order" {
+    entity OrderLine :: "A line of an order: a quantity of one product" {
+        identity id : uuid
+        fields {
+            quantity : int required min(1) max(1000)
+            productPrice : Money
+            total : Money
+        }
+        references {
+            product : Product 1..1
+        }
+
+        invariants {
+            positiveQuantity :: "Order line quantity must be greater than zero" {
+                quantity > 0
+                enforcement rejection
+            }
+            lineTotalConsistency :: "Line total must equal unit price multiplied by quantity" {
+                total.amount = productPrice.amount * quantity
+                enforcement rejection
+            }
+        }
+    }
+
+    aggregate Order :: "A customer order" {
         identity id : uuid
         fields {
             status : OrderStatus default("draft")
@@ -174,6 +197,7 @@ module Orders :: "Order and payment lifecycle" {
             cancelledAt : datetime optional pastOrPresent
             createdAt : datetime immutable pastOrPresent
         }
+        entities { OrderLine }
         references {
             customer : Customer 1..1
             lines : OrderLine 1..N
@@ -192,9 +216,18 @@ module Orders :: "Order and payment lifecycle" {
                     status = draft
                     customer = Customer
                     shippingAddress = placeOrder.shippingAddress
-                    lines = placeOrder.lines
                     placedAt = now()
+                    createdAt = now()
                     totalAmount = PricingCalculator.computeTotal(placeOrder.lines)
+                }
+
+                foreach placeOrder.lines as line {
+                    creates OrderLine {
+                        product = line.productId
+                        quantity = line.quantity
+                        productPrice = line.productPrice
+                        total = line.total
+                    }
                 }
 
                 emits OrderPlaced {
@@ -358,12 +391,9 @@ module Orders :: "Order and payment lifecycle" {
                 totalAmount.amount >= 0
                 enforcement rejection
             }
-            // UNCLEAR: the binder ranges over order lines but reads a product attribute
-            // (`available`). OrderLine carries only productId, so the join to Product is
-            // implicit — as it already was in the source model.
-            productMustBeAvailable(lines: list<OrderLine>) :: "Every order line must be available" {
-                every product in lines {
-                    product.available = true
+            productMustBeAvailable :: "Every ordered product must be available" {
+                every line in lines {
+                    line.product.available = true
                 }
                 enforcement rejection
             }
@@ -417,8 +447,8 @@ module Orders :: "Order and payment lifecycle" {
 
                 creates Payment {
                     order = Order
-                    status = captured
                     processedAt = now()
+                    createdAt = now()
                     method = processPayment.method
                     amount = Order.totalAmount
                 }
@@ -429,6 +459,17 @@ module Orders :: "Order and payment lifecycle" {
                     amount = Payment.amount
                     method = Payment.method
                     processedAt = Payment.processedAt
+                }
+            }
+
+            "Capture a payment" on CapturePayment :: "The payment provider confirms the funds" {
+                unsafe
+                resolves Payment from capturePayment.paymentId
+
+                emits PaymentCaptured {
+                    paymentId = Payment.id
+                    orderId = Payment.order.id
+                    capturedAt = now()
                 }
             }
 
@@ -489,9 +530,8 @@ module Orders :: "Order and payment lifecycle" {
                 final refunded
 
                 [*] --> pending on "Process payment for an order"
-                pending --> captured on "Process payment for an order"
+                pending --> captured on "Capture a payment"
                 pending --> failed on "Handle payment failure"
-                // NotifyPaymentRefund ne provoque pas de transition
                 captured --> refunded on "Refund a captured payment"
             }
         }
@@ -518,7 +558,7 @@ module Orders :: "Order and payment lifecycle" {
         identity commandId : uuid
         fields {
             customerId : uuid
-            lines : list<OrderLine>
+            lines : list<LineRequest>
             shippingAddress : Address
         }
     }
@@ -540,6 +580,11 @@ module Orders :: "Order and payment lifecycle" {
         fields {
             method : PaymentMethod
         }
+    }
+
+    command CapturePayment {
+        identity paymentId : uuid
+        fields { }
     }
 
     command RefundPayment {
@@ -669,11 +714,19 @@ module Orders :: "Order and payment lifecycle" {
         }
     }
 
-    // UNCLEAR: the source model never emits PaymentFailed from any operation — it only
-    // consumes it. Modeled here as an error event of the payment attempt.
-    error event PaymentFailed {
+    event PaymentCaptured :: "The payment provider confirmed the funds" {
         about Payment
-        caused-by ProcessPayment
+        caused-by CapturePayment
+        fields {
+            paymentId : uuid
+            orderId : uuid
+            capturedAt : datetime
+        }
+    }
+
+    external event PaymentFailed :: "The payment provider declined a pending payment" {
+        from "Payment provider"
+        about Payment
         fields {
             paymentId : uuid
             orderId : uuid

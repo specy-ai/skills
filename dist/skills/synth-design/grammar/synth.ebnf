@@ -204,16 +204,19 @@ pinNote          = "note" , [ memberRef , { "." , memberRef } ] , stringLiteral 
 
 copiesBlock      = "copies" , "{" , { comment | copyDecl } , "}" ;
 
-copyDecl         = entityRef , "from" , entityRef
+// Without `from` and without a field list: the source entity the model's read-only
+// entity names (`sourced-from Context.Entity { slot = field }`), with its map.
+copyDecl         = entityRef , [ "from" , entityRef ]
                  , [ "where" , copyCondition ]
                  , [ copySchedule | copyDelay ]
                  , [ description ]
-                 , "{" , { comment | copyField } , "}" ;
+                 , [ "{" , { comment | copyField } , "}" ] ;
 
 copySchedule     = "refreshed" , ( "daily" , "at" , clockTime
                                  | "every" , durationText , [ "at" , clockTime ] ) ;
 copyDelay        = "after" , durationText , [ ".." , durationText ] ;
-copyField        = memberRef , "=" , ( "omitted" , [ fraction ] | copyPath , [ drift ] ) , [ "," ] ;   // "omitted" first: a source field of that name cannot be copied
+copyField        = memberRef , "=" , ( "omitted" , [ fraction ] | copyPath , [ drift ] ) , [ "," ]   // "omitted" first: a source field of that name cannot be copied
+                 | memberRef , drift , [ "," ] ;                                                      // the field the model maps, with its drift
 copyPath         = memberRef , { "." , memberRef } ;
 drift            = "retyped" , [ fraction ] | "mistyped" , fraction ;
 
@@ -498,9 +501,13 @@ comment          = "//" , { character - newline } , newline
 //     source row or through one reference, never a reference itself; retyped
 //     and mistyped vary a string or a number (never a uuid); a drift rate is in (0, 100%]; the
 //     condition reads enums and booleans of the source row; copies copy each
-//     other in no cycle.                                                 (SYN-E029)
-// 23. An asynchronous projection without a schedule is copied at each change of
-//     its source (warning).                                              (SYN-W019)
+//     other in no cycle. When the model's read-only entity names its source
+//     entity (sourced-from Context.Entity { … }), the copy's `from` is that
+//     entity or left out, a field it maps is the model's mapping or `field
+//     drift` alone, and a refresh the model declares leaves the copy none;
+//     otherwise `from` and each field's path are the copy's.          (SYN-E029)
+// 23. An asynchronous projection without a schedule, in the copy or in the
+//     model, is copied at each change of its source (warning).        (SYN-W019)
 //
 // The same document stored as JSON or YAML is described by the JSON Schema
 // src/schemas/synth-scenario.schema.json (SYNTH-METAMODEL.md, Storage formats);

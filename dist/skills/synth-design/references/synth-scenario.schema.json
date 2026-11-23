@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://specy.ai/schemas/synth-scenario/1.json",
   "title": "Specy synthetic-data scenario",
-  "description": "A synthetic-data scenario stored as JSON or YAML: the same document `specy-synth parse` emits from a .synth file and synthy reads. Structure only: whether each dot-path, member and state resolves in the .domain is checked by `synthy check`. Metamodel: src/metamodels/SYNTH-METAMODEL.md (Storage formats).",
+  "description": "A synthetic-data scenario stored as JSON or YAML: the same document `specy-synth parse` emits from a .synth file and synthy reads. Structure only: whether each dot-path, member and state resolves in the .domain is checked by `synthesis check`. Metamodel: src/metamodels/SYNTH-METAMODEL.md (Storage formats).",
   "type": "object",
   "required": [
     "populations"
@@ -41,7 +41,7 @@
     "domain": {
       "type": "string",
       "minLength": 1,
-      "description": "The .domain the scenario is written against, relative to the scenario file (`domain-source`). With it, `synthy check <scenario>` needs no domain argument."
+      "description": "The .domain the scenario is written against, relative to the scenario file (`domain-source`). With it, `synthesis check <scenario>` needs no domain argument."
     },
     "requirementsSource": {
       "type": "string",
@@ -1571,11 +1571,9 @@
     },
     "copy": {
       "type": "object",
-      "description": "The rows of target mirror the rows of source, field by field. With refresh, a projection that follows its source (a read-only entity); with after, a re-entry typed again once (an entity someone writes). Paths and the condition are read on the source row.",
+      "description": "The rows of target mirror the rows of source, field by field. With refresh, a projection that follows its source (a read-only entity); with after, a re-entry typed again once (an entity someone writes). Paths and the condition are read on the source row. Without source, the source entity the model's read-only entity names (sourced-from Context.Entity), with its map.",
       "required": [
-        "target",
-        "source",
-        "fields"
+        "target"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1646,7 +1644,7 @@
     },
     "copyField": {
       "type": "object",
-      "description": "A field of the target, the path on the source it copies, and its drift; without from, the field is omitted (left empty).",
+      "description": "A field of the target, the path on the source it copies, and its drift. Without from: omitted (left empty) when the drift is omitted, else the source field the model maps to it, with that drift.",
       "required": [
         "field"
       ],
@@ -1682,7 +1680,11 @@
                 "type": "object",
                 "properties": {
                   "kind": {
-                    "const": "omitted"
+                    "enum": [
+                      "omitted",
+                      "retyped",
+                      "mistyped"
+                    ]
                   }
                 }
               }
