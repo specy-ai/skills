@@ -10,7 +10,7 @@
 | Class name ending in `Command`, DTO with write intent | `command` |
 | Class name ending in `Event` | `event` |
 | `@PrimaryGeneratedColumn("uuid")` | `identity` field with type `uuid` (e.g. `identity id : uuid`) |
-| `@AggregateRoot` base class, or entity that owns other entities via `{ cascade: true, eager: true }` relations | `aggregate` root marker |
+| `@AggregateRoot` base class, or entity that owns other entities via `{ cascade: true, eager: true }` relations | `aggregate` root marker — when it owns child entities; with none it is an `entity` |
 
 ## Constraints
 
