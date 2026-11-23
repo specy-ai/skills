@@ -22,8 +22,8 @@ supplies every row.** A scenario is reviewable in a diff, re-runnable byte for b
 before any data exists. A row you typed is none of those things.
 
 ```
-prose ("a bad quarter")  ──►  you: .synth scenario  ──►  synthy check (loop until sound)
-                                                     ──►  synthy generate  ──►  tables + certificate
+prose ("a bad quarter")  ──►  you: .synth scenario  ──►  synthesis check (loop until sound)
+                                                     ──►  synthesis generate  ──►  tables + certificate
 ```
 
 ---
@@ -78,18 +78,18 @@ Use whichever is available, in this order.
 `{ ok, conflicts, summary }`, or `{ ok: false, diagnostics }` when a `.synth` does not parse.
 
 **The CLI**: find it once and reuse it.
-- `synthy` on the PATH, or `$SYNTHY_CLI`;
+- `synthesis` on the PATH, or `$SYNTHY_CLI`;
 - `npx -y specy-synthy` when the package is installed or published;
 - `node <specy-synthy checkout>/dist/cli.js`.
 
 | Step | Command |
 |---|---|
-| derive a first feasible scenario | `synthy starter <x.domain> --format synth > x.synth` |
-| check (machine-readable) | `synthy check x.synth --json` |
-| explain a code | `synthy explain SYN-E017` |
-| generate and certify | `synthy generate x.synth --out <dir> --json` |
-| re-certify a folder (the MCP `certify`) | `synthy verify <dir> --json` |
-| requirement map | `synthy trace <dir>` |
+| derive a first feasible scenario | `synthesis starter <x.domain> --format synth > x.synth` |
+| check (machine-readable) | `synthesis check x.synth --json` |
+| explain a code | `synthesis explain SYN-E017` |
+| generate and certify | `synthesis generate x.synth --out <dir> --json` |
+| re-certify a folder (the MCP `certify`) | `synthesis verify <dir> --json` |
+| requirement map | `synthesis trace <dir>` |
 
 With `--json`, stdout carries one document:
 - `check`: `{ command, ok, conflicts, summary }`;
@@ -102,7 +102,7 @@ With `--json`, stdout carries one document:
 (`src/langium/specy-domain`, built with `npm run build`); synthy finds it next to the domain parser,
 or through `$SPECY_SYNTH_CLI`. If no parser is reachable, write the scenario as **YAML**
 (`x.synth.yaml`, same document, see the schema) which synthy reads alone, and convert it later with
-`synthy convert x.synth.yaml --to synth`.
+`synthesis convert x.synth.yaml --to synth`.
 
 Exit codes: `0` sound or certified · `1` the declarations cannot all hold · `2` an input problem (a
 name that does not resolve, a malformed document) · `3` a synthy bug.
@@ -252,7 +252,7 @@ request, and add comments. Write `.synth` (or `.synth.yaml` without the parser).
 Run `check`. For each error:
 
 1. Read its code, declarations, arithmetic and remedy.
-2. If the cause is not obvious, run `explain_conflict` (or `synthy explain <code>`) for the rule and a
+2. If the cause is not obvious, run `explain_conflict` (or `synthesis explain <code>`) for the rule and a
    before/after example.
 3. Change the declarations it names. Prefer the smallest change that keeps the user's intent; when
    the intent itself is impossible (more refunds than cancelled orders), say so and propose the
@@ -308,7 +308,7 @@ data, never by editing rows.
 - The warnings, in plain words: what the certificate does not cover.
 - When the scenario cites requirements, the `trace` summary.
 - When the project's unit or property tests also need single individuals: the same scenario drives
-  `synthy codegen <domain> <scenario> --to fast-check --dest <dir>`, one fast-check arbitrary per
+  `synthesis codegen <domain> <scenario> --to fast-check --dest <dir>`, one fast-check arbitrary per
   value type and entity, drawing each field with the model's kinds and the scenario's mixes and
   shares. `domain-build-fixtures` places the emitted module next to the fixtures.
 

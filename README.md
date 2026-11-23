@@ -233,8 +233,8 @@ that synthy checks as sound, and on request a dataset synthy generates and certi
 
 Reads the model (entities, cardinalities, machines, preconditions, bounds), turns "a bad quarter" or
 "a holiday peak" into figures (a revenue curve, a lifecycle mix, a payment split), writes the
-scenario and runs `synthy check` until it is sound, explaining each conflict with
-`synthy explain`. It maps the user's own files as givens, picks a locale, and may write word lists
+scenario and runs `synthesis check` until it is sound, explaining each conflict with
+`synthesis explain`. It maps the user's own files as givens, picks a locale, and may write word lists
 of single values (wine names, street names) for the model's text fields. It never writes a row: synthy (the `specy-synthy` package) generates them, with a certificate
 DuckDB re-verifies.
 
@@ -244,7 +244,7 @@ DuckDB re-verifies.
 tests read them, the certificate as tests of the project's runner, loaders and domain tests, and a
 `fixtures.report`.
 
-Exports the data with `synthy export` (dbt seeds and one singular test per certificate question;
+Exports the data with `synthesis export` (dbt seeds and one singular test per certificate question;
 test resources for Java/Spring, TypeScript/NestJS and Clojure), wires a DuckDB harness into JUnit,
 vitest/jest or clojure.test, writes loaders onto the code `specy:domain-build-code` generated, and
 tests that the code refuses the commands synthy proved must be refused. The report maps each

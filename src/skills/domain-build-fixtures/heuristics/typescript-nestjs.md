@@ -3,7 +3,7 @@
 ## Destination and export
 
 ```
-synthy export <out> --to files --format json --dest test/fixtures/synthy
+synthesis export <out> --to files --format json --dest test/fixtures/synthy
 ```
 
 JSON tables (one array per table, one row per line), `load.sql`, `questions.json`, `manifest.json`,
@@ -25,7 +25,7 @@ One test per hard question. Verified on the orders example: 111 tests, all passi
 ```ts
 /**
  * The synthy certificate as tests: every hard question of questions.json, re-asked of
- * the fixture files with DuckDB. Re-export the fixtures (synthy export) rather than editing them.
+ * the fixture files with DuckDB. Re-export the fixtures (synthesis export) rather than editing them.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -129,9 +129,9 @@ Timestamps in the files sort as text, so `t.at <= at` compares instants.
 
 ```json
 "scripts": {
-  "fixtures:regen": "synthy generate specy/scenario.synth --out .synthy-out && synthy export .synthy-out --to files --format json --dest test/fixtures/synthy"
+  "fixtures:regen": "synthesis generate specy/scenario.synth --out .synthy-out && synthesis export .synthy-out --to files --format json --dest test/fixtures/synthy"
 }
 ```
 
-Replace `synthy` with the command you resolved, or write a small script that reads `$SYNTHY_CLI`
+Replace `synthesis` with the command you resolved, or write a small script that reads `$SYNTHY_CLI`
 first. Ignore `.synthy-out/` in git.
