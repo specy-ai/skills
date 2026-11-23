@@ -241,6 +241,13 @@ copy_runtime_files() {
   cp "$METAMODELS_DIR/src/metamodels/SYNTH-METAMODEL.md" "$dbf_refs/SYNTH-METAMODEL.md"
   echo "  domain-build-fixtures/: 4 heuristics + 1 reference copied"
 
+  # domain-stubs: the worked example (proposals, stubs and report for the orders model)
+  local ds_example="$SKILLS_OUT/domain-stubs/example"
+  rm -rf "$ds_example"
+  mkdir -p "$ds_example"
+  cp -R "$SCRIPT_DIR/domain-stubs/example/." "$ds_example/"
+  echo "  domain-stubs/: worked example copied"
+
   # model-formats: the format contract + the JSON Schemas of the five documents
   local mf_refs="$SKILLS_OUT/model-formats/references"
   local mf_schemas="$mf_refs/schemas"
@@ -287,6 +294,8 @@ else
   # Synthetic data (synthy)
   build_skill synth-design
   build_skill domain-build-fixtures
+  # Running a model (synthy's interpreter): proposals and stubs for what the model does not express
+  build_skill domain-stubs
   # Auxiliary skills
   build_skill domain-dialogue
   build_skill model-formats

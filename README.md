@@ -59,6 +59,7 @@ specy:domain-build-code   # generate code (Java/Spring, TS/NestJS, Clojure) from
 specy:domain-extract-from-code   # reverse-engineer a .domain from an existing codebase
 specy:synth-design        # a synthetic-data scenario (.synth) from prose: "give me a bad quarter"
 specy:domain-build-fixtures      # certified synthetic data in a project's tests (dbt, Java, TS, Clojure)
+specy:domain-stubs        # make a model runnable: model-change proposals, then stubs for what it does not express
 ```
 
 Full options in [Setup](#setup); browse complete models in the metamodels repo's [`examples/`](https://github.com/specy-ai/metamodels/tree/main/examples).
@@ -132,6 +133,7 @@ skills named after their input→output artefact, plus 2 **auxiliary** skills. E
 | `specy:architecture-extract-from-code` | codebase, or several systems | `.arch` per system (+ level-0 `organization` file) |
 | `specy:synth-design` | `.domain` + prose ("a bad quarter") | `.synth` scenario (+ a certified dataset) |
 | `specy:domain-build-fixtures` | `.domain` + `.synth` + project | fixtures, certificate tests, `fixtures.report` |
+| `specy:domain-stubs` | `.domain` + its executability report (`specy report`) | `<model>.proposals.md`, `<model>.stubs/*.ts`, `<model>.stubs.report` |
 | `specy:domain-dialogue` *(aux)* | `.domain` | — (read-only conversation) |
 | `specy:model-formats` *(aux)* | any model as DSL / JSON / YAML / Markdown | the same model in another encoding, validated |
 
@@ -713,6 +715,7 @@ The typical workflow follows the traceability chain:
    specy:sysreq-extract-from-code       Recover EARS requirements from existing code            → .sysreq
 6. specy:synth-design                   Declare synthetic data the domain allows                → .synth (+ data)
    specy:domain-build-fixtures          Put certified data into a project's tests               → fixtures + tests
+   specy:domain-stubs                   Make a model's operations runnable                      → proposals + stubs
 7. specy:domain-dialogue                Explore and question a domain model                     → (read-only)
 ```
 
