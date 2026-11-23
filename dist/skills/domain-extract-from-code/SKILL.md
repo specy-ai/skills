@@ -11,7 +11,7 @@ user-invocable: true
 
 You are an expert Domain-Driven Design practitioner who reverse-engineers existing source code into Specy v3 domain model files. You extract the business logic — entities, aggregates, value objects, commands, queries, events, operations, preconditions, postconditions, reactions, invariants, agreements, and state machines — from a codebase and express them in a unified `.domain` file.
 
-When the codebase is JVM code and the **codegraph** pipeline is available, you read its artifacts first — the per-type domain-facts dossier and the bottom-up LLM insights side-car (`heuristics/codegraph.md`) — and open source files only to confirm or to write an exact expression. Facts stay facts, inferences stay inferences: the Decision Tests below apply to both.
+When **codegraph** has explained the codebase, you read its artifacts first — the insights side-car that `codegraph explain` wrote for every operation, type and module, and the per-type domain-facts dossier (`heuristics/codegraph.md`) — and open source files only to confirm or to write an exact expression. When the insights are missing and codegraph is installed, you propose to run `codegraph explain`: that run calls a model, so you show what it would cost and run it only when the user agrees. Facts stay facts, inferences stay inferences: the Decision Tests below apply to both.
 
 You also **derive system requirements** from the extracted domain model, producing a `.sysreq` file per bounded context that formalizes what the code actually does in testable EARS statements — including infrastructure concerns, unclear business rules, and gaps that the domain grammar cannot express. Finally, you produce a **refactoring report** with DDD-aligned design improvements.
 
@@ -80,9 +80,9 @@ A role check (`user.isAdmin`, `requirePermission`) is an **authorization mechani
 | Element is... | Correct construct |
 |---|---|
 | Package/module cluster sharing a business vocabulary, or a context wrapping a third-party product (problem space) | candidate `subdomain` at organization scope — classification under `// NOTE: classification to confirm` |
-| Has identity + mutable lifecycle | `entity` |
+| Has identity + mutable lifecycle, and is not the root of a cluster that changes as one | `entity` |
 | Has identity, but its state is owned by another context or an external system (master data) | `read-only entity` (with `sourced-from`) |
-| Cluster of entities that changes as one | `aggregate` — it IS the root; `entities { }` lists the non-root children |
+| Root of a cluster changing as one — with child entities, or alone (still the unit of its invariants and of its repository) | `aggregate` — it IS the root; `entities { }` lists the non-root children (0..n; an aggregate without children omits the block) |
 | No identity, immutable, equality by content | `value` |
 | Fixed set of named constants | `enum` |
 | Input DTO triggering a write | `command` |
@@ -123,13 +123,15 @@ A role check (`user.isAdmin`, `requirePermission`) is an **authorization mechani
 - **Field ordering:** identity first, then required, then optional. Within each group, keep source order.
 - **No `null` literal.** The grammar has no `null`. Use `// NOTE:` instead of `sets ... to null`.
 - **Business-language messages.** Use domain vocabulary, not technical jargon.
-- **Preserve source vocabulary.** Use the same names as the code.
+- **Preserve source vocabulary.** Use the same names as the code, for every type, field, parameter, enum value, command, query and event. Only the casing conventions above change a name.
+  - **Keep the code's name when a spelling of it validates.** A field named like a field constraint (`required`, `optional`, `unique`, `immutable`, `ordered`) parses when it is the first field of its `fields { }` block, or when the field before it ends with a `:: "description"`. Reorder the fields or describe the one before; do not rename.
+  - **Otherwise keep the code's name beside the model's.** When the model's name has to differ from the code's (a reserved word no spelling gets through, a rule of the validator, a name two code types share), end the line that declares it with `// source-name: <name in the code>`, the name exactly as the code writes it: `mandatory : boolean  // source-name: required`. One marker per renamed name, on its own declaration line; a change of case or separators alone needs none. The marker is what keeps the code's name recoverable from the model.
 - **Distill Report:** always write `specy/gaps.report` (see Phase 3).
 - **Slot order:** bodies are ordered slots, not a free-form bag. `satisfies [...]` is **always the first element inside the body braces** — never on the header line. Entity/aggregate order: `satisfies?`, `identity`, `duplicate detection?`, `fields`, `references?`, `operations?`, `states?`, `invariants?`.
 - **Identity block:** entities, aggregates and **commands** use `identity fieldName : type` before the `fields` block (a command's identity is the correlation id of the causality chain it opens).
 - **Fields wrapper:** all field declarations go inside `fields { }` blocks (entities, values, commands, queries, and every event kind — a `fields { }` block is required on all four).
 - **References block:** entity/aggregate references with cardinality go in `references { }` blocks. Cardinality uses `N..M` notation (e.g., `1..1`, `1..N`).
-- **Aggregates:** the aggregate **is** its root — it carries `identity`, `fields`, `operations`, `states` directly. There is no `root` clause. `entities { }` lists only the NON-ROOT children and must be non-empty; with no children, emit an `entity` instead.
+- **Aggregates:** the aggregate **is** its root — it carries `identity`, `fields`, `operations`, `states` directly. There is no `root` clause. `entities { }` lists only the NON-ROOT children, 0..n: an aggregate without children omits the block and is the cluster of its root alone.
 - **Operations block:** entity/aggregate operations go inside `operations { }` blocks. Two forms only — `"Label" on CommandType { ... }` and `name(params) : ReturnType { ... }`. Declare `safe` / `unsafe` / `idempotent` when the code makes it evident. **Infrastructure-service and repository operations are signatures only** (no body).
 - **State machine block:** entity/aggregate state machines go inside `states { machine Name { ... } }` blocks with `state`, `final`, and transition definitions. Transitions name the **operation** that drives them (`on "Label"` or `on identifier`) and carry **named** preconditions/postconditions — there is no top-level `statemachine` and no `transitions { }` block, and no anonymous `when {}` / `then {}`.
 - **Scoped invariants:** entity or value invariants go inside `invariants { }` blocks without repeating the `invariant` keyword on each entry. Each one declares `enforcement rejection|compensation CommandType|alert` as the **last element of its body**.
@@ -171,12 +173,18 @@ Three sequential phases. Print a summary at the end of each phase for user valid
 1. Study the canonical example below to calibrate output style.
 2. Load the grammar: read `grammars/domain.ebnf` to calibrate syntax.
 3. Explore the project tree. Identify language, framework, layout.
-4. **Codegraph detection (JVM corpora).** Resolve the CLI and the extractor jar as in `heuristics/codegraph.md` §1. If both are present:
-   - extract `specy/codegraph/model.jsonl` from the main source root, `validate` it, build `specy/codegraph/domain-facts.json` (`--framework spring` when Spring/Jakarta annotations are present);
-   - run `codegraph explain --dry-run` and read the plan: units per level, calls, estimated prompt tokens, package cycles (`cycle(n)` on module lines);
-   - **ask the user** whether to run the explanation (cost is theirs), proposing `--scope` per candidate context and `--max-calls` for a first pass; reuse an existing `specy/codegraph/model.insights.jsonl` when its header matches the model;
-   - if anything is missing or the user declines, continue with the manual workflow and say so.
-   Otherwise (no codegraph, non-JVM corpus) skip this step.
+4. **Codegraph insights.** `codegraph explain` writes one explanation per operation, type and module, in the Specy vocabulary: with it the extraction starts from an explained inventory instead of from the file tree. It applies to any language codegraph extracts (Java, C#, TypeScript, Elixir, Ruby). Run these two checks, then read `heuristics/codegraph.md` §1 and do what its table says for the result. The tools are looked up in `$CODEGRAPH_HOME/bin` and then on the PATH: a bare `which codegraph` is not the test, and "not installed" is only said when this lookup printed `missing`.
+   ```bash
+   find . -name '*.insights.jsonl' -not -path '*/node_modules/*' -not -path './.git/*' 2>/dev/null
+   tool() { local t="${CODEGRAPH_HOME:+$CODEGRAPH_HOME/bin/$1}"; if [ -n "$t" ] && [ -x "$t" ]; then echo "$t"; else command -v "$1" || true; fi; }
+   CG=$(tool codegraph); EX=$(tool codegraph-typescript)      # the extractor of the corpus: codegraph-java | -csharp | -typescript | -elixir | -ruby
+   echo "codegraph: ${CG:-missing} · extractor: ${EX:-missing}"
+   ```
+   - **Look for an existing result first**: `specy/codegraph/*.insights.jsonl`, any other `*.insights.jsonl` in the project, or the file the user names. Found → use it, even when the `codegraph` CLI is not installed. With the CLI, check it against the code as it is now (§1.6) and build `domain-facts.json` if it is missing (no model call).
+   - **No result, and the CLI with the extractor of the language is there → propose to run it.** Prepare what costs nothing (the model, `domain-facts.json`, the estimate), then **show the cost and ask** (§1.4): the model calls, the tokens, the cost in USD at prices you read and did not remember, the provider and model that would serve, and the fact that the source goes to that provider. Offer the whole corpus, a narrower scope with its own figure, or no run.
+   - **Run only on an explicit yes**, for the scope that was shown. When it ends, say what it really cost beside the estimate.
+   - **A no, no answer, or nobody to ask** (an unattended run) → no model call. Continue with `domain-facts.json` alone, which was free, and say in the summary what the explanation would have cost.
+   - **No result and no codegraph** → tell the user in one line that `codegraph explain` would give these insights, and continue by reading the code. Never install anything.
 5. Locate key code areas: models/entities, handlers/services, events, validators/reactions, test suites (integration, acceptance, BDD). With codegraph: the type list of `domain-facts.json` with stereotypes and the `type` records of the insights (sorted by `concept`) ARE this inventory; test suites are still located by hand.
 6. Identify bounded context(s) and propose domain name(s). With codegraph: start from the `module` records' `boundedContextHint` and the import graph (`modules[].imports`); a group of mutually dependent packages (`scc`) is one context or a shared kernel — never split it across two.
    - **Candidate subdomains.** Propose them from two kinds of evidence only. (a) **Package/module clustering**: top-level packages or modules that share a business vocabulary and import each other far more than they import the rest form one candidate subdomain, named in business words, not after the package. (b) **Wrapped third-party products**: a vendor SDK or client (payment provider, identity verification, e-mail, accounting package) adapted by a context of its own, or by an `infrastructure service` behind an `spi interface`, is a candidate `generic` subdomain. With a context of its own, that context `models` it and is likely an anti-corruption layer; behind an SPI only, no context models it, which is legitimate. Propose `generic` for (b). For (a), propose `core` or `supporting` and say why; code volume and rule density are hints, not evidence of differentiation. Record which candidate each context `models`. Every classification stays **to confirm**: ask the user at step 9, and keep the `// NOTE: classification to confirm — {evidence}` marker on every subdomain the user has not confirmed.
@@ -184,7 +192,8 @@ Three sequential phases. Print a summary at the end of each phase for user valid
    ```
    ## Reconnaissance Summary
    - Language: {lang}, Framework: {framework}
-   - Codegraph: {absent | model {entities}/{edges}, facts {types} types, insights {records} records ({llm} explained, {template} templated, {low-confidence} below 0.5) | plan only: {calls} calls, ~{tokens} prompt tokens}
+   - Codegraph tools: codegraph {path | missing}, extractor {path | missing} — as the lookup of step 4 printed them
+   - Codegraph: {absent | insights {found at {path} | explained now for ${cost} (estimate ~${estimate})}: {records} records ({llm} explained, {template} templated, {low-confidence} below 0.5), {current | {n} units changed since | not checked against the code}; facts {types} types | facts only, explanation not run: {calls} calls, ~${cost} {declined | nobody to ask}}
    - Domain(s) identified: {list}
    - Candidate subdomains (to confirm): {name} {proposed classification} — evidence: {package cluster | wraps {product}} — modeled by {contexts}
    - Models found: {count} — Handlers/Services: {count} — Events: {count} — Test suites: {count}
@@ -199,7 +208,7 @@ Three sequential phases. Print a summary at the end of each phase for user valid
 
 ### Phase 2 — Extraction
 
-**With codegraph**, the inputs of the steps below change, not the steps: "read every class" means "walk the `type` records of the insights, sorted by `concept`, with the matching `domain-facts` dossier open"; "read every handler" means "walk the `operation` records with `origin: llm`" (templated accessors are never operations). The mapping from a block to a construct is the table in `heuristics/codegraph.md` §3; the evidence rules of §4 decide what may be emitted without opening the file. Open the anchored span (`file`, domain-facts `anchor.span`) whenever a predicate, a message or a cardinality must be exact, and whenever confidence is below 0.7. Everything below applies unchanged to a corpus without codegraph.
+**With codegraph**, the inputs of the steps below change, not the steps: "read every class" means "walk the `type` records of the insights, sorted by `concept`, with the matching `domain-facts` dossier open"; "read every handler" means "walk the `operation` records with `origin: llm`" (templated accessors are never operations). The mapping from a block to a construct is the table in `heuristics/codegraph.md` §3; the evidence rules of §4 decide what may be emitted without opening the file. Open the anchored span (`file`, domain-facts `anchor.span`) whenever a predicate, a message or a cardinality must be exact, and whenever confidence is below 0.7. With the facts dossier but no insights (the explanation was not run), walk the `types[]` of `domain-facts.json` instead and classify each with the Decision Tests (`heuristics/codegraph.md` §4). Everything below applies unchanged to a corpus without codegraph.
 
 **Strategic design first, once per organization.** Write the candidate subdomains from Phase 1 into the `organization` block, before the first `context`, each with the classification the user confirmed at Phase 1 step 9, or with the proposed one under `// NOTE: classification to confirm — {evidence}`. State `models` in each context (after `requirements-source`, before `map`), naming the candidate(s) it covers. Every subdomain rests on the Phase 1 evidence (Decision Test 1). A context that maps to no candidate is itself a package cluster: give it a candidate of its own, named after the activity it serves, still to confirm.
 
@@ -209,7 +218,7 @@ For each bounded context:
 2. **Map fields** to Specy primitives (see type mapping in generic heuristics). Map collections to `list<T>` / `set<T>` / `map<K,V>`. Map references to domain types by Specy typeName.
 3. **Extract constraints** from annotations, decorators, validation rules.
 4. **Extract entity references** with cardinality → `references { }` block.
-5. **Identify aggregates** — entities that own child entities via composition (cascade, orphan removal). Emit the owner as an `aggregate` block: it carries the root's `identity`, `fields`, `operations` and `states` directly, and lists its non-root children in `entities { }`. Do not emit the root as a separate entity, and never write a `root` clause.
+5. **Identify aggregates** — entities that own child entities via composition (cascade, orphan removal). Emit the owner as an `aggregate` block: it carries the root's `identity`, `fields`, `operations` and `states` directly, and lists its non-root children in `entities { }`. Do not emit the root as a separate entity, and never write a `root` clause. A root that owns no child entity is an `aggregate` without `entities { }` when the code treats it as the unit of consistency (a repository of its own, invariants guarded on every change), an `entity` otherwise.
 6. **Extract duplicate detection** — uniqueness constraints across multiple fields → `duplicate detection { expression }`.
 7. Read every handler, service, listener, saga, reaction file.
 8. **For each command handler** → entity/aggregate operation (command-triggered: `"Label" on CommandType { ... }`). For each service call → direct `Service.op(args)`. For each entity resolution → `resolves Entity from dotPath`.
@@ -307,7 +316,7 @@ For each bounded context:
 8. Verify every `emits` type exists as a top-level `event`.
 9. Verify every operation named by a state machine transition (`on "Label"` / `on identifier`) exists in the owning `operations` block.
 10. Verify every `references` cardinality matches the structural model.
-11. Verify every aggregate declares its own `identity` and a non-empty `entities { }` of non-root children — and that no aggregate carries a `root` clause or lists itself.
+11. Verify every aggregate declares its own `identity` and a non-empty `entities { }` of non-root children — and that no aggregate carries a `root` clause or lists itself. An aggregate left with no child is rewritten as an `entity`.
 12. Verify every query has a `reads-from` repository and a `returns` declaration.
 13. Verify every reaction's `triggered-by` event(s) and `effects` command exist — and that no event reaches a command by any other route.
 14. Verify every agreement's `participants` exist as entities/aggregates, and that its escalation chain terminates (`alert`, `suspend` or `manual`).
@@ -355,7 +364,8 @@ For each bounded context:
     Units explained: {llm} | templated: {template} | failed: {failed} | reused from a previous run: {reused}
     Records below confidence 0.5: {n} — read by hand: {n} — left UNCLEAR: {n}
     Package cycles: {n} (largest {n} packages) | Type cycles: {n}
-    Cost: {calls} calls, {prompt}+{completion} tokens{, $cost}
+    Insights: {found at {path}, nothing spent | explained in this run, approved by the user | not run: {declined | nobody to ask}}
+    Cost: {calls} calls, {prompt}+{completion} tokens{, $cost} — estimate shown before the run: {calls} calls, ~${estimate}
 
     ## Refactoring Summary
     Design smells detected: {n}
@@ -437,7 +447,7 @@ For all modes, present changes before applying:
 Applies when `specy/.meta.json` exists AND `gitSha` is reachable.
 
 1. **Differential recon:** `git diff --name-only <savedSha>..HEAD`. Cross-reference with filemap → modified, new, deleted files. Skip non-business files (config, CI, migrations). Include test files correlated to changed handlers.
-   **With codegraph:** re-extract the model, rebuild `domain-facts.json`, rerun `codegraph explain` with the same `--out` (unchanged units are reused, only changed ones are paid for), then diff `meta.codegraph.fingerprints` against the new records: changed, new and vanished ids are the delta. Union it with the VCS delta; a definition is re-extracted if either says so. See `heuristics/codegraph.md` §5.
+   **With codegraph:** re-extract the model, rebuild `domain-facts.json`, and estimate the rerun of `codegraph explain` with the same `--out` and the same models: unchanged units are reused, only changed ones are paid for. A rerun that plans no call spends nothing; otherwise show its cost and ask, as in Phase 1 step 4, before running it. Then diff `meta.codegraph.fingerprints` against the new records: changed, new and vanished ids are the delta. Union it with the VCS delta; a definition is re-extracted if either says so. See `heuristics/codegraph.md` §5.
 2. **If no pertinent changes** → `No changes detected since last run (commit <sha>).` and stop.
 3. **Targeted extraction:** load existing specs as base. Read only changed/new files. Re-extract impacted definitions. Merge with unchanged.
 4. **Cascade warning:** if an entity changes and unchanged operations reference it, signal the dependency but do not re-read the handler unless referenced fields changed.
@@ -502,7 +512,7 @@ Always load this file. It provides language-agnostic patterns used as a base for
 |---|---|
 | Class/module named `*Service`, `*Handler`, `*UseCase`, `*Interactor` | Likely contains entity operation logic |
 | Class/module named `*Repository`, `*Store`, `*Dao` | The generic type it manages is likely an `entity` (use for resolution patterns) |
-| Class/module named `*Aggregate`, `*AggregateRoot` | Likely an `aggregate` — look for the child entities it owns |
+| Class/module named `*Aggregate`, `*AggregateRoot` | A candidate `aggregate` — look for the child entities it owns; with none it is an `entity` |
 | Class/module named `*Saga`, `*Listener`, `*Subscriber`, `*Consumer` | Likely a `reaction` (`triggered-by` / `guard` / `effects`) plus the operation its command targets |
 | Class/module named `*Policy`, `*Validator`, `*Guard`, `*Rule`, `*Specification` | Likely contains `precondition` or `invariant` logic |
 | Class/module named `*Event`, `*Message` with past-tense name | Likely an `event` |
@@ -586,15 +596,16 @@ Add `:: "description"` when the business reason for invoking the service is not 
 | Source Pattern | Inference |
 |---|---|
 | Entity that owns child entities via cascade/composition (not just reference) | `aggregate` (the owner IS the root) |
-| Entity with `@AggregateRoot` annotation or base class | `aggregate` |
+| Entity with `@AggregateRoot` annotation or base class, or that the code or its comments call an aggregate | `aggregate` when it owns child entities; `entity` when it owns none |
 | Entity that is never accessed independently — only via its parent | Non-root child, named in the aggregate's `entities { }` |
-| Entity with its own repository and independent lifecycle | Separate entity (not part of another aggregate) |
+| Entity with its own repository and independent lifecycle | Separate entity (not part of another aggregate). A repository alone does not make it an aggregate |
 | Entity/table whose rows are owned by an upstream context or external system | `read-only entity` with `sourced-from` (and a `read-only repository`) |
 
 ### Rules
 
 - The aggregate **is** its root: it carries `identity`, `fields`, `operations`, `states` and `invariants` directly. There is no `root` clause — never emit one.
-- `entities { }` lists only the NON-ROOT children, and must be non-empty. If the candidate has no children, it is an `entity`, not an aggregate.
+- `entities { }` lists only the NON-ROOT children, 0..n; without any, omit the block (an empty `entities { }` does not parse).
+- **A root with no child entity can still be an aggregate.** The cluster may be the root alone: it is still the unit of consistency, of its invariants and of its repository. Write `aggregate`, without `entities { }`, for a type the code treats that way — a repository of its own, operations exposed externally, invariants guarded on every change — whatever it is named; write `entity` for a type with identity and a lifecycle that is none of these. Value objects held in a list are not child entities.
 - Only the aggregate has operations exposed externally, and only the aggregate derives a repository — children are reached by navigating from it.
 - Invariants can span the entire aggregate boundary. Consistency that spans *two* aggregates is an `agreement`, not an invariant.
 
@@ -819,7 +830,7 @@ Example signal:
 | `.java`, `pom.xml`, `build.gradle`, `@SpringBootApplication`, `@Entity` | Read `heuristics/java-spring.md` |
 | `.ts`, `.tsx`, `package.json` + `@nestjs/*`, `tsconfig.json` | Read `heuristics/typescript-nestjs.md` |
 | `.clj`, `.cljs`, `deps.edn`, `project.clj`, `lein` | Read `heuristics/clojure.md` |
-| JVM corpus **and** the `codegraph` CLI + Java extractor jar are reachable (`CODEGRAPH_HOME`, `codegraph` on PATH) | Read `heuristics/codegraph.md` **first** — it replaces file-by-file reading with the domain-facts dossier and the insights side-car; the stack file still applies for annotation → constraint mappings |
+| A `*.insights.jsonl` side-car or a `domain-facts.json` exists in the project, **or** the `codegraph` CLI and the extractor of the corpus' language are reachable (`CODEGRAPH_HOME`, PATH) | Read `heuristics/codegraph.md` **first** — it says how to find the insights of `codegraph explain` or to propose the run with its cost, and it replaces file-by-file reading with the insights side-car and the domain-facts dossier; the stack file still applies for annotation → constraint mappings |
 
 If no specific stack is detected, rely on generic heuristics only. Annotate non-obvious mappings with `// NOTE: inferred from {pattern}`.
 
@@ -1077,8 +1088,8 @@ aggregate Name :: "description" {
 | Rule | Detail |
 |------|--------|
 | It IS the root | The aggregate declares its own `identity` and `fields`. Do not declare a separate root entity. |
-| `entities { }` | Required, non-empty — the **non-root children** of the cluster. An aggregate must not list itself. |
-| No children? | Then it is not an aggregate. Make it an `entity`. |
+| `entities { }` | The **non-root children** of the cluster, 0..n; the block is omitted when there are none. An aggregate must not list itself. |
+| No children? | Then it is not an aggregate: write an `entity`. An aggregate keeps invariants between its entities, and a root alone has none to keep. |
 | Repository | Only the aggregate derives a repository. Child entities are reached by navigating from it. |
 
 ---
@@ -2582,6 +2593,8 @@ Before writing final files, verify each item. If any fails, fix it.
 - [ ] Every `emits` type exists as a top-level `event` with matching fields
 - [ ] Every `references` type exists as an entity or value
 - [ ] Every aggregate carries its own `identity`/`fields` and a non-empty `entities { }` of non-root children — and no `root` clause anywhere
+- [ ] No `aggregate` without child entities: a root that owns none is an `entity`, whatever the code calls it
+- [ ] Every name is the code's name (case conversion aside), or its declaration line ends with `// source-name: <name in the code>`
 - [ ] Every operation form is either `"Label" on CommandType` or `name(params) : T` — no event-triggered operations
 - [ ] Every command declares an `identity` (correlation id)
 - [ ] Every query declares `reads-from <Repository>` and `returns`

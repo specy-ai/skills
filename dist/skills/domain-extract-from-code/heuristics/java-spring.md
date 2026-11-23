@@ -11,7 +11,7 @@
 | Class name ending in `Event`, `*Evt` | `event` |
 | `@Id` field | `identity` field declaration (e.g. `identity id : uuid`) |
 | `@GeneratedValue` + UUID type | field type `uuid` |
-| `@Aggregate` / `@AggregateRoot` annotation, or class that owns other entities via `@OneToMany(cascade = ALL, orphanRemoval = true)` composition | `aggregate` root marker |
+| `@Aggregate` / `@AggregateRoot` annotation, or class that owns other entities via `@OneToMany(cascade = ALL, orphanRemoval = true)` composition | `aggregate` root marker — when it owns child entities; with none it is an `entity` |
 
 ## Constraints
 
