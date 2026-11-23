@@ -265,6 +265,8 @@ Not all NFRs are equal. Some trace directly to domain model elements; others are
 | **Scalability** | How the system handles growing load without degradation | Operation (throughput ceiling), Entity (partitioning), Infrastructure Service (elastic capacity) | Organization |
 | **Compliance** | How the system meets regulatory, legal, or contractual obligations | Entity (data retention, deletion), Operation (audit), Value Type (PII classification) | Organization |
 | **Resilience** | How the system behaves when parts fail — degraded modes, circuit breaking, bulkheading | Operation (fallback behavior), Infrastructure Service (circuit breaker), Reaction (compensating action) | Bounded Context |
+| **Usability** | How easily people learn and use the system, accessibility included — the effort a task takes, the mistakes it invites, who can use it at all | Command (what a person must supply), Precondition (the refusal a person sees and can act on), Query (what a person is shown) | Bounded Context or Organization |
+| **Portability** | How easily the system moves to another platform — a cloud provider, a database, a runtime, a region — and how much of it depends on one | Infrastructure Service (the provider it hides behind an interface), Repository (storage behind an interface) | Organization |
 
 ### NFR discovery heuristic
 
@@ -278,6 +280,7 @@ When writing requirements, the modeler should systematically ask these questions
 - **Timeout**: What happens if this operation does not complete? Is there a deadline?
 - **Authorization**: Who is allowed to invoke this operation? Is there a role or permission model?
 - **Audit**: Must this operation's invocation be logged for compliance? Who needs the audit trail?
+- **Task effort**: Who performs this operation, and how many steps, inputs or minutes may it take them? When it is refused, does the person learn why and what to do next?
 
 #### Per entity
 
@@ -293,6 +296,7 @@ When writing requirements, the modeler should systematically ask these questions
 - **Circuit breaking**: Should the system stop calling a failing dependency after N failures?
 - **Fallback**: Is there a degraded mode when this service is unavailable? What data is stale-acceptable?
 - **Rate limiting**: Does the external system impose rate limits? How does the system handle throttling?
+- **Replaceability**: Could the external system be swapped for another product without changing the domain? What would leak through if it were?
 
 #### Per bounded context
 
@@ -308,6 +312,7 @@ When writing requirements, the modeler should systematically ask these questions
 - **Disaster recovery**: What is the organization-wide RPO/RTO?
 - **Security baseline**: Are there mandatory authentication, encryption, or network segmentation standards?
 - **Accessibility**: Must the system meet WCAG or other accessibility standards?
+- **Portability**: Must the system be able to move to another cloud provider, region or database without a rewrite? Which providers may it depend on directly?
 
 
 ### Cross-cutting NFRs — scoping beyond a single bounded context

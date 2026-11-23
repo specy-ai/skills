@@ -33,7 +33,7 @@
     },
     "names": { "type": "array", "items": { "type": "string" } },
     "expression": {
-      "description": "An expression tree: objects with `kind` (paren, not, if, conditional, every, exists, forall, isDefined, isNotDefined, isNull, isNotNull, in, notIn, matches, contains, duration, call, null), binary nodes `{ left, op, right }`, dot paths `{ path }`, literals `{ value }` and array literals `{ first, more }`.",
+      "description": "An expression tree: objects with `kind` (paren, not, if, conditional, every, exists, forall, isDefined, isNotDefined, isNull, isNotNull, in, notIn, matches, contains, duration, call, null, string, number, boolean, named), binary nodes `{ left, op, right }`, dot paths `{ path }` (always a name: a quoted text is `{ kind: string, value }` from parser 2.0.0), literals `{ value }`, array literals `{ first, more }`, and among a call's `args` a named argument `{ kind: named, name, value }` (parser 2.0.0; 1.x wrote a comparison, or `namedArgs`).",
       "type": ["object", "string", "number", "boolean"]
     },
     "organization": {
@@ -153,7 +153,20 @@
         "valueType": { "type": "string", "description": "enum: `of ValueType`." },
         "values": { "type": "array", "items": { "$ref": "#/$defs/enumValue" } },
         "entities": { "$ref": "#/$defs/names", "description": "aggregate: the non-root entities of the cluster." },
-        "sourcedFrom": { "type": "string" },
+        "sourcedFrom": { "type": "string", "description": "read-only entity: the context or external system its state is owned by." },
+        "sourceEntity": { "type": "string", "description": "read-only entity: the entity or aggregate of the source context it copies (sourced-from Context.Entity)." },
+        "sourceMap": {
+          "type": "array",
+          "description": "read-only entity: the source field each slot takes; a slot left out takes the field of its name.",
+          "items": { "type": "object", "properties": { "slot": { "type": "string" }, "field": { "type": "string", "description": "A field of the source, dotted for a member of a value." } }, "required": ["slot", "field"], "additionalProperties": false }
+        },
+        "refresh": {
+          "type": "object",
+          "description": "read-only entity synced by an asynchronous projection: refreshed on each change of a source instance, or on a schedule.",
+          "properties": { "mode": { "enum": ["on-change", "every"] }, "schedule": { "type": "string", "description": "every: a cron expression." } },
+          "required": ["mode"],
+          "additionalProperties": false
+        },
         "syncedVia": { "type": "string", "enum": ["synchronous-query", "asynchronous-projection"] },
         "projectedBy": { "type": "string" },
         "readsFrom": { "type": "string" },
@@ -173,6 +186,11 @@
         "describes": { "type": "string" },
         "triggeredBy": { "$ref": "#/$defs/names" },
         "effects": { "type": "string" },
+        "arguments": {
+          "type": "array",
+          "description": "reaction: the command's fields mapped from the event and its about instance; a field left out is filled by name.",
+          "items": { "type": "object", "properties": { "field": { "type": "string" }, "value": { "$ref": "#/$defs/expression" } }, "required": ["field", "value"], "additionalProperties": false }
+        },
         "on": { "type": "string", "description": "invariant: the dot path it holds on." },
         "must": { "$ref": "#/$defs/expression" },
         "enforcement": { "type": "string" },
@@ -182,6 +200,8 @@
         "_unparsed": { "type": "boolean" }
       },
       "required": ["kind", "name"],
+      "if": { "properties": { "kind": { "const": "invariant" } }, "required": ["kind"] },
+      "then": { "required": ["enforcement"] },
       "additionalProperties": false
     },
     "field": {
@@ -278,7 +298,8 @@
               "description": { "type": "string" },
               "metadata": { "$ref": "#/$defs/metadata" },
               "satisfies": { "$ref": "#/$defs/satisfies" },
-              "conditions": { "type": "array", "items": { "type": "object" } }
+              "conditions": { "type": "array", "items": { "type": "object" } },
+              "emits": { "type": "array", "items": { "type": "object" }, "description": "The events the transition raises when it is taken, after its operation's own: emits clauses, `{ kind: emits, event, assignments }`." }
             },
             "required": ["from", "to", "on"],
             "additionalProperties": false
@@ -297,9 +318,9 @@
         "satisfies": { "$ref": "#/$defs/satisfies" },
         "params": { "type": "array", "items": { "type": "string" } },
         "expression": { "$ref": "#/$defs/expression" },
-        "enforcement": { "type": "string" }
+        "enforcement": { "type": "string", "description": "rejection, alert, or compensation <Command>: what the model does when the invariant does not hold. Required, as in the grammar." }
       },
-      "required": ["name"],
+      "required": ["name", "enforcement"],
       "additionalProperties": false
     },
     "anchor": {

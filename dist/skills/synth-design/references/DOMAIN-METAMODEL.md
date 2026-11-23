@@ -4,6 +4,7 @@
 
 - [Domain model metamodel](#domain-model-metamodel)
   - [Convention](#convention)
+    - [Texts, names, arguments and durations](#texts-names-arguments-and-durations)
   - [Organization](#organization)
     - [Subdomain](#subdomain)
     - [Bounded Context](#bounded-context)
@@ -86,9 +87,21 @@ If no system requirements are provided as input, the `satisfies` list is left em
 
 When the system requirements are loaded from a file, the domain model MUST declare a **requirements-source** attribute at the top level (on the organization or bounded context) containing the relative path to that file. This makes the provenance of requirement identifiers explicit and machine-resolvable — any agent or tool can follow the path to read the full requirement text, check coverage, or detect drift.
 
+### Texts, names, arguments and durations
+
+The expressions of a model (invariants, conditions, guards, assignments, arguments) keep apart what a reader could confuse:
+
+- **A text is what the model writes between quotes; a bare name is never a text.** `cancelledBy = "rider"` assigns a text, `carrier = rider` an enum member or the value a name holds. A name that resolves to nothing in its scope names nothing; it is never read as the text it spells.
+- **An argument is positional or named, and a call's arguments are all of one kind.** `Shipping.PrepareShipment(orderId = Order.id)` passes the command's `orderId`; `notifyCustomer(Order.customer.id, "Your order has been confirmed")` passes two values in the order of the parameters. A comparison passed as a positional argument is written in parentheses: `f((a = b))`.
+- **A duration is a number and its unit**, spaced (`30 minutes`, `2 days`) or compact, the unit adjacent to the number (`30min`, `24h`, `60s`, `30days`, `2businessDays`). The short units exist only in the compact form, so `d`, `h`, `s`, `w`, `y` and `ms` remain ordinary names: a field, a parameter, a quantifier's variable.
+
+The parsed form keeps the three distinctions ([MODEL-FORMATS.md, Expressions in the parsed form](MODEL-FORMATS.md#expressions-in-the-parsed-form)).
+
 ## Organization
 
 An organization groups bounded contexts. It serves as the top-level container for the domain model. It also declares its subdomains: the problem space its bounded contexts are models of.
+
+An organization may be written in several files, one per bounded context or so, each opening with the same `organization` line, and a file of its shared kernel may hold contexts alone (`context Shared { … }`). Together they are one model: a type one file declares is the type another file names.
 
 Relations:
 - 1..n "has" relation with bounded contexts
@@ -312,7 +325,7 @@ Relations:
 
 A condition is a named predicate expression over the operation's arguments and, if the operation belongs to an entity, its state.
 
-- A **precondition** on an interface operation references arguments only. A precondition on an entity operation references both state and arguments. Each precondition declares a violation reason.
+- A **precondition** on an interface operation references arguments only. A precondition on an entity operation references both state and arguments. Each precondition declares a violation reason, and may name the error event its refusal raises: `precondition bookIsLendable { … } rejects "This copy is for reading in the library only" raising LoanRefused`. A refusal for another reason (another precondition, the state machine, an invariant, an instance that does not exist) raises none of it.
 - A **postcondition** evaluates over state-before, state-after, and arguments: `P(state_before, state_after, arguments) -> boolean`.
 
 Conditions are properties: they are declared here, on the operation, but they belong to the same family as invariants. See [Condition (precondition and postcondition)](#condition-precondition-and-postcondition) for how they relate to invariants and how each is enforced.
@@ -322,7 +335,7 @@ Conditions are properties: they are declared here, on the operation, but they be
 
 An inbound message expressing an intention to change domain state. A command triggers an operation (owned by an entity, aggregate or a service), which produces one or more events as its result. A command must always include an identifier field (that will represent the correlation id in the chain of causality downstream). The command separates the stimulus with all its details that triggers the effects (the operation)
 
-A command succeeds or fails. Success implies at least one state change occurred. Failure produces an error event.
+A command succeeds or fails. An accepted command changes state or raises an event (an operation may only notify). A refusal raises the error event its failing precondition names, if it names one.
 
 The command's target is **derived, not declared**: it is the owner of the operation that handles the command. In the DSL the link is declared by the inverse edge — the owning artefact's operation names the command it handles (`"Place order" on PlaceOrder`) — so the target and the triggered operation can never disagree. This is also what lets a command reach behavior that spans entities: an intention that targets no single entity — `TransferMoney` between two accounts — is handled by a domain service operation, and the command's target is that domain service.
 
@@ -336,16 +349,19 @@ Relations:
 
 ### Reaction
 
-A reaction listens to events and issues a command in response to perform effects. It has a name (anchored in the ubiquitous language), a trigger (one or more event references), a guard (a condition that must hold for the reaction to fire), and an effect (a command reference).
+A reaction listens to events and issues a command in response to perform effects. It has a name (anchored in the ubiquitous language), a trigger (one or more event references), a guard (a condition that must hold for the reaction to fire), and an effect (a command reference, with the values of its fields).
 
 **A reaction is the only way an event causes a command.** It is uniform across the four event types — internal, external, error and temporal: whatever raised the event, the way the domain responds to it is a reaction. An event never reaches a command directly. This gives every event the same three things: a named rule in the ubiquitous language, a guard, and an explicit effect.
 
 The guard is what makes the uniformity worth having. It is a predicate over domain state, evaluated when the event arrives; if it is false, the reaction does not fire and no command is issued. Without it, consuming an event would mean issuing its command unconditionally — so "when `PaymentSettled` arrives, release the order **only if** it is still held" would have nowhere to live. A reaction with no guard fires on every occurrence of its trigger.
 
+The effect says where the command's fields come from: `effects RemindReader { loanId = event.loanId  hour = 9 }`, where `event` is the event that triggered the reaction and the instance it is about is read as in the guard. A field the effect does not map is filled by name: the event's field of that name; else, when the field designates the entity the event is about, that instance's identity; else, for the command's identity, a fresh correlation identifier; else the about instance's slot of that name. Names that coincide by accident are no mapping: a model says the mapping when the names differ.
+
 Relations:
 - 1..n "triggered by" relation with events (internal, external, error or temporal — any event type)
 - 0..1 "guarded by" predicate expression over domain state (evaluated when the event arrives; the reaction fires only if it holds)
 - 1..1 "effects" relation with command (the command issued when the reaction fires)
+- 0..n "maps" relations from fields of that command to expressions over the event and its about instance
 
 
 ## Entity
@@ -380,13 +396,14 @@ A state machine structures the lifecycle of an entity through an explicit set of
 - Each state carries its own invariants.
 - Transitions connect states. Each transition has preconditions (guards) and postconditions.
 - Entity operations trigger transitions; the transition is the effect of the operation.
-- An operation may participate in transitions from multiple states and therefore raise different events depending on the source state.
+- An operation may participate in transitions from multiple states and therefore raise different events depending on the source state: a transition declares the events it raises when it is taken, after its operation's own (`overdue --> returned on "Return a book" { emits LateReturn { … } }`).
 - The set of valid transitions from each state is finite and enumerable.
 
 Relations:
 - 1..1 "belongs to" relation with entity
 - 1..n "has" relation with states
-- Each transition 1..1 "triggered by" relation with an entity operation
+- Each transition 1..1 "triggered by" relation with an entity operation, which `on` names by its label (a command-triggered operation, `on "Ship a confirmed order"`), by its name (an internal one), or by the command it handles (`on ShipOrder`)
+- Each transition 0..n "raises" relation with events
 
 ## Read-only Entity (Master Data)
 
@@ -399,7 +416,9 @@ A read-only entity is kept in sync with its source through one of two patterns:
 - **Synchronous lookup**: this context issues a query to the upstream context every time it needs the entity's current state. No local copy.
 - **Asynchronous projection**: this context subscribes to the upstream context's events and maintains a local read-model that is updated each time a relevant event arrives.
 
-The entity declares its sync pattern explicitly. Its repository derives only read operations (`getById`, `findByField`, `search`) — no `store`, no `delete`, no `update`. Unsafe domain operations (state-changing operations) defined locally on a read-only entity are forbidden, only safe operations are permitted; the entity is structural, not behavioural.
+The entity declares its source and its sync pattern explicitly. Its source is a bounded context or an external system; for a context of the model it names the entity it is a copy of and, when the names differ, which source field each of its slots takes: `sourced-from Circulation.Book { title = name, location = shelf }`. A slot the map leaves out takes the source's field of the same name; the copy of a source instance is the one with the same identity. An asynchronous projection says when its copy is refreshed: `on change` (after each change of a source instance, the default) or on a schedule, `every "0 6 * * *"` (a cron expression).
+
+Its repository derives only read operations (`getById`, `findByField`, `search`) — no `store`, no `delete`, no `update`. Unsafe domain operations (state-changing operations) defined locally on a read-only entity are forbidden, only safe operations are permitted; the entity is structural, not behavioural.
 
 **The projection write path**: an asynchronous projection must nevertheless be *written* — the local read-model changes each time an upstream event arrives. That write is not a domain operation and does not contradict the rules above, because it happens **outside the domain layer**. The projection is maintained by the adapter that implements the read-only entity's SPI: the adapter subscribes to the upstream context's events, translates them into the local representation (it is an Anti-Corruption Layer), and refreshes the read-model behind the port. The domain layer never sees the write; it only ever reads through the repository's read operations, and what it reads is a fact already established upstream.
 
@@ -412,7 +431,8 @@ The consequence for the modeler is a sharp test: *does an upstream event change 
 
 Relations:
 - 1..1 "sourced from" relation with an upstream bounded context or external system
-- 0..1 "synced via" relation with a sync pattern (`synchronous-query` or `asynchronous-projection`)
+- 0..1 "copies" relation with an entity or aggregate of that context (the source entity), with 0..n "maps" relations from its slots to the source's fields
+- 0..1 "synced via" relation with a sync pattern (`synchronous-query` or `asynchronous-projection`), the latter refreshed on change or on a schedule
 - 0..1 "projected by" relation with an infrastructure service — asynchronous projection only (the adapter that subscribes upstream and refreshes the local read-model behind the repository's SPI)
 
 
@@ -515,7 +535,7 @@ Fires after a duration elapses from a reference event. The causality chain flows
 
 A relative temporal event has:
 - **reference**: the event that starts the countdown.
-- **offset**: a duration expression, which may be a fixed duration or a computed expression referencing entity state (e.g., `ride.estimatedDriverArrivalTime + 5 minutes`).
+- **offset**: a duration after the reference event (`30 minutes`), or an instant, computed from entity state (`ride.estimatedDriverArrivalTime + 5 minutes`). A duration is counted from the step that raised the reference event; an instant is the deadline itself.
 - **guard**: a predicate over entity state evaluated at firing time. If the guard is false when the moment arrives, the event does not fire. The guard absorbs cancellation logic — no separate armed/fired/cancelled lifecycle is needed.
 
 Example: "Driver arrival deadline elapsed" — fires `ride.estimatedDriverArrivalTime + 5 minutes` after `RideCreated`, guarded by `ride.status = driverEnRoute`. If the driver arrives before the deadline (status changes to `driverArrived`), the guard is false and the event is suppressed.
@@ -548,11 +568,12 @@ The guard expression has access to the entity state referenced by the temporal e
 
 #### Recomputation heuristic
 
-When the reference instant can change after the temporal event is armed (e.g., a route recalculation updates the ETA), the modeler should define an explicit **recomputation reaction** that:
-1. Listens to the event that changes the reference value.
-2. Cancels or re-arms the temporal event with the updated firing time.
+When the reference instant can change after the temporal event is armed (e.g., a route recalculation updates the ETA), the deadline must move with it. A reaction cannot do that: it issues a command, and a command does not arm a deadline. The model says it instead:
 
-The recomputation reaction is a regular reaction — no special metamodel construct is needed. The metamodel documents this as a modeling heuristic: *whenever a temporal event's offset or instant depends on a mutable value, the modeler must identify which events can change that value and define a reaction that re-arms the deadline accordingly.* Failure to do so is a modeling gap detectable by audit.
+1. A **relative** temporal event is armed each time its reference event is raised, and arming it again for the same instance replaces the earlier deadline. When its offset reads a mutable value, the event that changes the value is its reference event, or raises it.
+2. An **absolute** temporal event follows its instant field: each step that changes the field moves the deadline, and a field left empty removes it.
+
+The metamodel documents this as a modeling heuristic: *whenever a temporal event's offset or instant depends on a mutable value, the modeler must identify which events can change that value and make the deadline follow it, through its reference event or its instant field.* Failure to do so is a modeling gap detectable by audit.
 
 #### Differentiators with other event types
 
@@ -579,6 +600,8 @@ An immutable domain concept defined entirely by its attributes. Two values are e
 A value measures, quantifies, or describes a domain thing. Values may be ordered. Values compose — a value can contain other values.
 Values may be ordered and has constraints enforced at creation with a "transactional" constructor (exist if fields are valid, otherwise creation is impossible).
 A value has fields (typed as primitive types or other value types) and operations. Operations on a value return a new value.
+
+A `decimal` field may declare its scale, the decimals it keeps: `fee : decimal scale(2)`. Six when it declares none. A value assigned to it is rounded to its scale, and two decimals are equal when they differ by less than half a unit of their last decimal, so that `total = price × quantity` holds at two decimals.
 
 A value type can be embedded in one or more entities as a field type. When embedded, the value type instance is owned by the entity — it has no independent identity or lifecycle. The same value type definition may appear as a field in many different entities: for example, an `Address` value type can be embedded in both a `Customer` entity and a `Warehouse` entity.
 
@@ -714,6 +737,8 @@ An operation therefore satisfies three property sets simultaneously: its precond
 
 An agreement is a property that spans multiple aggregates within the same bounded context, or across bounded contexts. Unlike an invariant, which is guaranteed atomically within a single aggregate's transactional boundary, an agreement expresses a truth that no single transaction can verify alone. The system commits to maintaining the agreement through coordination rather than enforcement.
 An agreement has a name (anchored in the ubiquitous language), a predicate expression over the combined observable state of its participants, and a list of participant aggregates whose states are involved in the predicate.
+
+In the predicate, a participant's name stands for all its instances (`every o in Order { … }`, `count(Payment)`), and a population is named by its participant's name only. A path over a population whose last segment is a state of their machine, not one of their slots, stands for the instances in that state: `count(RideRequest.matched)` is the number of matched requests.
 
 An agreement is bilateral (exactly two aggregates) or multilateral (N aggregates must collectively satisfy the predicate). Multilateral agreements are substantially harder to reconcile because a violation is caused by the collective, not by any single participant — no individual state change is "the" cause.
 Because no single transaction can check the predicate atomically, an agreement accepts a window of inconsistency: the predicate may be temporarily violated between the moment a participant's state changes and the moment the reconciliation process detects and resolves the disagreement. The bounded context's design must make this window explicit and acceptable to domain experts.

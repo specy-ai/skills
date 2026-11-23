@@ -45,7 +45,7 @@ scenario CatalogueQ3_2026 :: "Q3 2026 of a home-goods shop selling its real cata
     }
 
     distributions {
-        OrderLine.productId    zipf 1.1             :: "Best sellers: the top product carries a quarter of the lines"
+        OrderLine.product      zipf 1.1             :: "Best sellers: the top product carries a quarter of the lines"
         Order.customer         zipf 0.8             :: "Regulars, the oldest customers, order far more often"
         OrderLine.total.amount lognormal sigma 0.9  :: "Each order's total splits into a few large lines and small ones"
     }
