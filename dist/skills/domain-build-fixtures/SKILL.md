@@ -1,7 +1,7 @@
 ---
 name: domain-build-fixtures
 version: v1
-description: "Input — a `.domain`, a `.synth` scenario (or a request for data, handed to `synth-design` first) and a project: dbt, Java/Spring, TypeScript/NestJS or Clojure. Output — synthetic fixtures generated and certified by synthy, written where the project's tests read them, the certificate wired into the project's own test run, fixture loaders and domain tests that consume the data (refused commands included), and a `fixtures.report` with the requirement → fixture → question map. Use this skill whenever the user wants test fixtures, seed data, dbt seeds, test resources or sample data in a project built from a Specy domain model, wants to wire synthy's certificate into CI, or says \"generate fixtures\", \"seed the tests\", \"add synthetic data to the project\". Pairs with `domain-build-code` (it reads the code that skill generates). The skill never writes rows: synthy generates them and `synthy export` re-encodes them."
+description: "Input — a `.domain`, a `.synth` scenario (or a request for data, handed to `synth-design` first) and a project: dbt, Java/Spring, TypeScript/NestJS or Clojure. Output — synthetic fixtures generated and certified by synthy, written where the project's tests read them, the certificate wired into the project's own test run, fixture loaders and domain tests that consume the data (refused commands included), and a `fixtures.report` with the requirement → fixture → question map. Use this skill whenever the user wants test fixtures, seed data, dbt seeds, test resources or sample data in a project built from a Specy domain model, wants to wire synthy's certificate into CI, or says \"generate fixtures\", \"seed the tests\", \"add synthetic data to the project\". Pairs with `domain-build-code` (it reads the code that skill generates). The skill never writes rows: synthy generates them and `synthesis export` re-encodes them."
 user-invocable: true
 ---
 
@@ -16,10 +16,10 @@ the data where the project's stack expects test data, turn the certificate into 
 project's own runner, and write the loaders and domain tests that consume the data.
 
 You write **code** (harnesses, loaders, tests, build wiring) in the project's idiom. You never write
-or edit **data**: rows come from `synthy generate`, encodings from `synthy export`.
+or edit **data**: rows come from `synthesis generate`, encodings from `synthesis export`.
 
 ```
-.domain + .synth ──► synthy generate ──► certified folder ──► synthy export --to dbt|files|edn|postgres|parquet
+.domain + .synth ──► synthesis generate ──► certified folder ──► synthesis export --to dbt|files|edn|postgres|parquet
                                                                    │
                          project ◄─────────────────────────────────┘
                            ├─ fixtures (seeds, test resources)
@@ -35,7 +35,7 @@ or edit **data**: rows come from `synthy generate`, encodings from `synthy expor
 1. **Never write or edit a fixture row.** To change the data, change the scenario and regenerate. A
    test that fails on fixture data is either a finding about the code or a scenario to fix, never a
    CSV to patch.
-2. **Only certified data enters the project.** `synthy export` re-certifies and refuses data whose
+2. **Only certified data enters the project.** `synthesis export` re-certifies and refuses data whose
    certificate fails. Do not pass `--force` unless the user asks for it knowingly.
 3. **The certificate runs in the project's test run.** Not a script on the side: dbt tests, JUnit,
    vitest/jest, clojure.test. Hard questions fail the build; advisory and plausibility ones are
@@ -43,7 +43,7 @@ or edit **data**: rows come from `synthy generate`, encodings from `synthy expor
 4. **Reproducible by one command.** Commit the scenario next to its `.domain` (its `domain-source`
    resolves relative to the scenario file), record its path in the report, and add a
    `fixtures:regen` task (npm script, Make target, Maven profile, `deps.edn` alias) that reruns
-   generate and export with the synthy command you resolved. Files the scenario reads (a given's
+   generate and export with the synthesis command you resolved. Files the scenario reads (a given's
    CSV or JSON, a vocabulary pack, word lists) are committed next to it: a given's rows reach the
    fixtures unchanged, and the certificate asks so.
 5. **The fixture folder describes itself.** `manifest.json`, `questions.json`, `certificate.json` and
@@ -66,16 +66,16 @@ or edit **data**: rows come from `synthy generate`, encodings from `synthy expor
 ## Running synthy
 
 The same as `synth-design`: the `synthy` MCP server's tools (`generate`, `certify`, `export`,
-`trace`) when connected; otherwise the CLI (`synthy` on the PATH, `$SYNTHY_CLI`,
+`trace`) when connected; otherwise the CLI (`synthesis` on the PATH, `$SYNTHY_CLI`,
 `npx -y specy-synthy` once the package is published, or `node <checkout>/dist/cli.js`). Pass `--json`
-and read the result. The heuristics' regeneration snippets write `synthy`: replace it with the
+and read the result. The heuristics' regeneration snippets write `synthesis`: replace it with the
 command you resolved, and let the task honour `$SYNTHY_CLI`.
 
 ---
 
 ## What synthy writes
 
-A folder from `synthy generate --out <dir>` (and the same files after `synthy export --to files`):
+A folder from `synthesis generate --out <dir>` (and the same files after `synthesis export --to files`):
 
 | File | Holds |
 |---|---|
@@ -101,7 +101,7 @@ against PostgreSQL, as a Testcontainers init script or through `psql -f`), `--to
 Parquet). The certificate's questions stay DuckDB SQL whatever the target: run them on the CSVs.
 
 **Generators, not only data.** When a TypeScript project's unit or property tests need one valid individual
-rather than a population, `synthy codegen <domain> [<scenario>] --to fast-check --dest test/generators`
+rather than a population, `synthesis codegen <domain> [<scenario>] --to fast-check --dest test/generators`
 emits one fast-check arbitrary, one type and one check per value type and entity (`arbOrder()`,
 `checkOrder()`), with the model's constraints, kinds (valid IBANs, emails of one persona), the scenario's
 weights, and the derivations and invariants an individual holds on its own; its README says what it does
@@ -119,7 +119,7 @@ no longer exists); it leaves every other file alone.
 1. The `.domain`. None: stop and delegate to `domain-design`.
 2. The scenario. None, or the user describes data in words ("a bad quarter"): run `synth-design`
    first and come back with a `.synth` that checks `ok`. Without any request, propose a
-   `synthy starter` scenario, say it is generic, and confirm before using it.
+   `synthesis starter` scenario, say it is generic, and confirm before using it.
 3. The project root and its stack:
 
 | Found | Stack | Heuristic |
@@ -135,7 +135,7 @@ a service: export twice).
 ### Phase 2 — Generate and certify
 
 ```
-synthy generate <scenario> --out <scratch>/synthy-out --json
+synthesis generate <scenario> --out <scratch>/synthy-out --json
 ```
 
 The certificate must pass (`ok: true`). If it does not, stop: that is a synthy defect to report, not
@@ -147,10 +147,10 @@ Follow the heuristic: the destination folder, the export target and format. Typi
 
 | Stack | Command |
 |---|---|
-| dbt | `synthy export <out> --to dbt --dest <project root>` |
-| Java | `synthy export <out> --to files --dest src/test/resources/synthy` |
-| TypeScript | `synthy export <out> --to files --format json --dest test/fixtures/synthy` |
-| Clojure | `synthy export <out> --to edn --dest test/resources/synthy` |
+| dbt | `synthesis export <out> --to dbt --dest <project root>` |
+| Java | `synthesis export <out> --to files --dest src/test/resources/synthy` |
+| TypeScript | `synthesis export <out> --to files --format json --dest test/fixtures/synthy` |
+| Clojure | `synthesis export <out> --to edn --dest test/resources/synthy` |
 
 ### Phase 4 — Wire the certificate into the test run
 
@@ -213,7 +213,7 @@ Cardinal Rule 6.
 
 ### Phase 7 — Report
 
-Run `synthy trace <fixture folder>` and write `fixtures.report` at the project root:
+Run `synthesis trace <fixture folder>` and write `fixtures.report` at the project root:
 
 - stack, destination, scenario file and seed, the regeneration command;
 - tables and row counts; certificate summary (hard, advisory and plausibility), with each

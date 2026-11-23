@@ -3,7 +3,7 @@
 ## Destination and export
 
 ```
-synthy export <out> --to edn --dest test/resources/synthy
+synthesis export <out> --to edn --dest test/resources/synthy
 ```
 
 The CSV tables and `load.sql` (for the certificate), plus Clojure data: `edn/<Entity>.edn` (a vector
@@ -35,7 +35,7 @@ Verified on the orders example: 111 certificate assertions passing, Clojure 1.12
 (ns <project>.synthy.certificate-test
   "The synthy certificate as tests: every hard question of edn/questions.edn,
   re-asked of the fixture CSVs with DuckDB. Re-export the fixtures
-  (synthy export --to edn) rather than editing them."
+  (synthesis export --to edn) rather than editing them."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -119,6 +119,6 @@ A sketch: names depend on the generated code. `#inst` values compare with `compa
 `bb.edn`:
 
 ```clojure
-{:tasks {fixtures:regen (do (shell "synthy generate test/synthy/scenario.synth --out target/synthy-out")
-                            (shell "synthy export target/synthy-out --to edn --dest test/resources/synthy"))}}
+{:tasks {fixtures:regen (do (shell "synthesis generate test/synthy/scenario.synth --out target/synthy-out")
+                            (shell "synthesis export target/synthy-out --to edn --dest test/resources/synthy"))}}
 ```

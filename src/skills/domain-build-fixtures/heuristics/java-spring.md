@@ -3,7 +3,7 @@
 ## Destination and export
 
 ```
-synthy export <out> --to files --dest src/test/resources/synthy
+synthesis export <out> --to files --dest src/test/resources/synthy
 ```
 
 CSV tables, `load.sql`, `questions.json`, `manifest.json`, `certificate.json`, `traceability.json`.
@@ -63,7 +63,7 @@ import org.junit.jupiter.api.TestFactory;
 
 /**
  * The synthy certificate as tests: every hard question of questions.json, re-asked of the
- * fixture files with DuckDB. Re-export the fixtures (synthy export) rather than editing them.
+ * fixture files with DuckDB. Re-export the fixtures (synthesis export) rather than editing them.
  */
 class SynthyCertificateTest {
     static final Path FIXTURES = Path.of("src/test/resources/synthy");
@@ -174,6 +174,6 @@ JPA schema, so do not `@Sql`-load them directly.
 
 ```sh
 #!/bin/sh -e
-synthy generate src/test/synthy/scenario.synth --out target/synthy-out
-synthy export target/synthy-out --to files --dest src/test/resources/synthy
+synthesis generate src/test/synthy/scenario.synth --out target/synthy-out
+synthesis export target/synthy-out --to files --dest src/test/resources/synthy
 ```

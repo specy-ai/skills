@@ -1,12 +1,12 @@
 # Fixtures heuristic — dbt
 
 dbt already has everything the certificate needs: seeds hold the tables, singular tests hold the
-questions. `synthy export --to dbt` writes both.
+questions. `synthesis export --to dbt` writes both.
 
 ## Destination and export
 
 ```
-synthy export <out> --to dbt --dest <dbt project root>          # --prefix raw_ to change the seed names
+synthesis export <out> --to dbt --dest <dbt project root>          # --prefix raw_ to change the seed names
 ```
 
 | Written | What |
@@ -66,8 +66,8 @@ a monthly revenue mart must return the curve's values to the cent.
 
 ```make
 fixtures:
-	synthy generate fixtures/scenario.synth --out target/synthy-out
-	synthy export target/synthy-out --to dbt --dest .
+	synthesis generate fixtures/scenario.synth --out target/synthy-out
+	synthesis export target/synthy-out --to dbt --dest .
 ```
 
 Keep `fixtures/scenario.synth` (and its `.domain`) in the repository; the generated seeds and tests
