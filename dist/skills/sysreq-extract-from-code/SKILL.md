@@ -128,7 +128,7 @@ Three sequential phases. Print a summary at the end of each phase for user valid
 ### Phase 1 — Reconnaissance
 
 1. Read `references/SYSTEM-REQ-METAMODEL.md` to calibrate output syntax and EARS patterns.
-2. Explore the project tree. Identify language, framework, layout.
+2. Explore the project tree. Identify language, framework, layout. When `.codegraph/discovery.json` exists at the repository root and its step 4 (`steps.stimuli`) is `done`, read `heuristics/codegraph.md`: the discovery walk's entry-point inventory is the list of triggers for step 3, one requirement per chain, limited to the chains the person chose.
 3. Locate key code areas:
    - **Handlers/Controllers** — command handlers, API endpoints, message consumers
    - **Validators/Guards** — input validation, authorization, preconditions
@@ -146,6 +146,7 @@ Three sequential phases. Print a summary at the end of each phase for user valid
    - Handlers: {count} | Validators: {count} | Event listeners: {count}
    - Scheduled tasks: {count} | Config/infra: {count} | Test suites: {count}
    - Mode: {full | targeted}
+   - Codegraph workspace: {absent | `.codegraph/`, step 4 at {sha}: {n} entry points, {n} chains chosen}
    ```
 6. Wait for user confirmation.
 

@@ -167,7 +167,7 @@ Three sequential phases. Print a summary at the end of each phase for user valid
    - In an organization run, sort every neighbour into three kinds: a **system to detail** (its code is in the input), a **black-box system** (a product the organization runs — its own tenant or instance of a CRM, an ERP, a billing product — seen only through the integrations that call it), or an **external system** (a party outside the organization: a bank, a carrier, a tax authority, a public API). The sources decide (tenant or instance configuration, administration scripts, documentation naming it as one of the organization's applications); when they do not, keep it an `externalSystem` and list it in the summary for the user to reclassify.
 5. Locate the **architecturally significant code**: HTTP/RPC controllers and route tables, service/use-case classes, port interfaces/protocols, message producers/consumers, scheduled jobs, client gateways. In an organization run, also the **cross-system integration code** (clients and SDKs of another system, subscriptions to its topics or queues, webhook endpoints it calls, SFTP and file jobs, scheduled imports, a second datasource on its database, mappers between its types and ours) and the **documents** that describe integrations and operations (runbooks, integration specs, incident notes, roadmaps).
 6. Check for sibling Specy artefacts: a `specy/*.domain` (→ set `domain-source`, enables `realizes`/`import`) and a `specy/*.sysreq` (→ set `requirements-source`, enables `satisfies`). In an organization run, also existing `specy/*.arch` files: a single-system file is reused as it is; an `organization`-rooted file makes the run an update.
-7. Determine the project stack and load the matching heuristic file (see Extraction Heuristics).
+7. Determine the project stack and load the matching heuristic file (see Extraction Heuristics). When `.codegraph/discovery.json` exists at the repository root and its step 2 is `done`, read `heuristics/codegraph.md` first: the discovery walk's module map, stack, doors and exit points are the candidates for steps 3–5, each still confirmed in the source.
 8. Print reconnaissance summary:
    ```
    ## Reconnaissance Summary
@@ -178,6 +178,7 @@ Three sequential phases. Print a summary at the end of each phase for user valid
    - Persons: {n} — External systems: {n}
    - Controllers/route groups: {n} — Producers: {n} — Consumers: {n} — Jobs: {n}
    - Sibling artefacts: domain={path|none}, sysreq={path|none}
+   - Codegraph workspace: {absent | `.codegraph/`, steps done {list}, at commit {sha}}
    - Mode: {creation | update}
    ```
 9. Determine mode (same rules as the domain extractor):
@@ -583,6 +584,7 @@ What no code evidences stays out: `CS`, `SharedKernel` and `Partnership` are sta
 
 | Detection signal | File |
 |---|---|
+| `.codegraph/discovery.json` at the repository root, step 2 (`steps.boundaries`) `done` | Read `heuristics/codegraph.md` **first**: the walk's measured candidates replace file-by-file discovery; the stack file still applies |
 | `.java`, `pom.xml`, `build.gradle`, `@SpringBootApplication`, `@RestController` | Read `heuristics/java-spring.md` |
 | `.ts`/`.tsx`, `package.json` + `@nestjs/*`, `tsconfig.json` | Read `heuristics/typescript-nestjs.md` |
 | `.clj`/`.cljs`, `deps.edn`, `project.clj`, Ring/Pedestal/reitit | Read `heuristics/clojure.md` |

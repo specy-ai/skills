@@ -173,7 +173,7 @@ Three sequential phases. Print a summary at the end of each phase for user valid
 1. Study the canonical example below to calibrate output style.
 2. Load the grammar: read `grammars/domain.ebnf` to calibrate syntax.
 3. Explore the project tree. Identify language, framework, layout.
-4. **Codegraph insights.** `codegraph explain` writes one explanation per operation, type and module, in the Specy vocabulary: with it the extraction starts from an explained inventory instead of from the file tree. It applies to any language codegraph extracts (Java, C#, TypeScript, Elixir, Ruby). Run these two checks, then read `heuristics/codegraph.md` §1 and do what its table says for the result. The tools are looked up in `$CODEGRAPH_HOME/bin` and then on the PATH: a bare `which codegraph` is not the test, and "not installed" is only said when this lookup printed `missing`.
+4. **A codegraph discovery workspace first.** If `.codegraph/discovery.json` exists at the repository root, read `heuristics/codegraph-workspace.md`: take the model, the insights side-car and the dossiers the walk left in `.codegraph/` (for any language it extracts), its excluded paths, the names a person gave and the hotspot ranks. Extract nothing and explain nothing again: the cost question was asked at the walk's step 5, and its answer is in the state. Otherwise, **codegraph insights.** `codegraph explain` writes one explanation per operation, type and module, in the Specy vocabulary: with it the extraction starts from an explained inventory instead of from the file tree. It applies to any language codegraph extracts (Java, C#, TypeScript, Elixir, Ruby). Run these two checks, then read `heuristics/codegraph.md` §1 and do what its table says for the result. The tools are looked up in `$CODEGRAPH_HOME/bin` and then on the PATH: a bare `which codegraph` is not the test, and "not installed" is only said when this lookup printed `missing`.
    ```bash
    find . -name '*.insights.jsonl' -not -path '*/node_modules/*' -not -path './.git/*' 2>/dev/null
    tool() { local t="${CODEGRAPH_HOME:+$CODEGRAPH_HOME/bin/$1}"; if [ -n "$t" ] && [ -x "$t" ]; then echo "$t"; else command -v "$1" || true; fi; }
@@ -194,6 +194,7 @@ Three sequential phases. Print a summary at the end of each phase for user valid
    - Language: {lang}, Framework: {framework}
    - Codegraph tools: codegraph {path | missing}, extractor {path | missing} — as the lookup of step 4 printed them
    - Codegraph: {absent | insights {found at {path} | explained now for ${cost} (estimate ~${estimate})}: {records} records ({llm} explained, {template} templated, {low-confidence} below 0.5), {current | {n} units changed since | not checked against the code}; facts {types} types | facts only, explanation not run: {calls} calls, ~${cost} {declined | nobody to ask}}
+   - Discovery workspace: {absent | `.codegraph/` at {commit} ({n} commits behind HEAD): steps done {list}; step 5 {paid {calls} calls, ${usd} | declined | not run}; {n} excluded paths, {n} names given, {n} hotspots}
    - Domain(s) identified: {list}
    - Candidate subdomains (to confirm): {name} {proposed classification} — evidence: {package cluster | wraps {product}} — modeled by {contexts}
    - Models found: {count} — Handlers/Services: {count} — Events: {count} — Test suites: {count}
@@ -260,7 +261,7 @@ For each bounded context:
     - Back-annotate the `.domain` file: add `satisfies [REQ-{CTX}-{NNN}]` on every domain construct that realizes the requirement.
     - Add `requirements-source "{domain}.sysreq"` at context level in the `.domain` file.
 
-23. **Generate refactoring report** — analyze the extracted model for DDD design smells:
+23. **Generate refactoring report** — analyze the extracted model for DDD design smells. With a discovery workspace, weigh each smell by the hotspot rank of the file it sits in, sort by it and add a `Hotspot` column (`heuristics/codegraph-workspace.md` §4):
 
     | Smell | Detection heuristic | Refactoring suggestion |
     |---|---|---|
@@ -830,6 +831,7 @@ Example signal:
 | `.java`, `pom.xml`, `build.gradle`, `@SpringBootApplication`, `@Entity` | Read `heuristics/java-spring.md` |
 | `.ts`, `.tsx`, `package.json` + `@nestjs/*`, `tsconfig.json` | Read `heuristics/typescript-nestjs.md` |
 | `.clj`, `.cljs`, `deps.edn`, `project.clj`, `lein` | Read `heuristics/clojure.md` |
+| `.codegraph/discovery.json` at the repository root (a codegraph discovery walk) | Read `heuristics/codegraph-workspace.md` **first**, then `heuristics/codegraph.md`: the walk's artifacts are read where they lie, on any language |
 | A `*.insights.jsonl` side-car or a `domain-facts.json` exists in the project, **or** the `codegraph` CLI and the extractor of the corpus' language are reachable (`CODEGRAPH_HOME`, PATH) | Read `heuristics/codegraph.md` **first** — it says how to find the insights of `codegraph explain` or to propose the run with its cost, and it replaces file-by-file reading with the insights side-car and the domain-facts dossier; the stack file still applies for annotation → constraint mappings |
 
 If no specific stack is detected, rely on generic heuristics only. Annotate non-obvious mappings with `// NOTE: inferred from {pattern}`.
