@@ -14,8 +14,15 @@ if [[ ! -x "$BUILD_SCRIPT" ]]; then
   exit 1
 fi
 
-# Run the build
-"$BUILD_SCRIPT" > /dev/null 2>&1
+# Run the build; on failure, show why instead of blocking the commit silently
+BUILD_LOG="$(mktemp)"
+trap 'rm -f "$BUILD_LOG"' EXIT
+if ! "$BUILD_SCRIPT" > "$BUILD_LOG" 2>&1; then
+  echo "pre-commit: the build failed, so dist/ could not be checked against src/skills/:"
+  echo ""
+  tail -n 20 "$BUILD_LOG" | sed 's/^/  /'
+  exit 1
+fi
 
 # Check all SKILL.md files and runtime files in dist/skills/ for drift
 DIRTY=()

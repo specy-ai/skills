@@ -22,9 +22,27 @@ DIST_DIR="$REPO_ROOT/dist"
 # The grammars, metamodels, JSON Schemas and examples live in the sibling metamodels repo
 # (https://github.com/specy-ai/metamodels), checked out next to this one; SPECY_METAMODELS
 # overrides its location. The build copies from there into each skill, so dist/ stays self-contained.
-METAMODELS_DIR="${SPECY_METAMODELS:-$REPO_ROOT/../metamodels}"
-if [[ ! -d "$METAMODELS_DIR/src/metamodels" ]]; then
-  echo "ERROR: metamodels checkout not found at $METAMODELS_DIR" >&2
+# From a git worktree (e.g. .claude/worktrees/<name>), "next to this one" means next to the main
+# checkout, found through the git common dir.
+if [[ -n "${SPECY_METAMODELS:-}" ]]; then
+  METAMODELS_CANDIDATES=("$SPECY_METAMODELS")
+else
+  METAMODELS_CANDIDATES=("$REPO_ROOT/../metamodels")
+  if GIT_COMMON_DIR="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
+    MAIN_CHECKOUT="$(dirname "$GIT_COMMON_DIR")"
+    [[ "$MAIN_CHECKOUT" != "$REPO_ROOT" ]] && METAMODELS_CANDIDATES+=("$MAIN_CHECKOUT/../metamodels")
+  fi
+fi
+METAMODELS_DIR=""
+for candidate in "${METAMODELS_CANDIDATES[@]}"; do
+  if [[ -d "$candidate/src/metamodels" ]]; then
+    METAMODELS_DIR="$(cd "$candidate" && pwd)"
+    break
+  fi
+done
+if [[ -z "$METAMODELS_DIR" ]]; then
+  echo "ERROR: metamodels checkout not found; looked in:" >&2
+  printf '         %s\n' "${METAMODELS_CANDIDATES[@]}" >&2
   echo "       clone https://github.com/specy-ai/metamodels next to this repo, or set SPECY_METAMODELS" >&2
   exit 1
 fi
