@@ -23,6 +23,12 @@ machine and costs nothing.
 
 ## 1. Finding the insights, or producing them
 
+A **discovery workspace** comes first: when `.codegraph/discovery.json` exists
+at the repository root, read `heuristics/codegraph-workspace.md`. Its models,
+side-cars and dossiers are read where they lie, in `.codegraph/`, then
+`specy/codegraph/`, then any `*.insights.jsonl`; nothing below is run again,
+and the cost question it answered is not asked twice.
+
 Start with these two checks, both of them, before concluding anything:
 
 ```bash

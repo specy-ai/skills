@@ -116,13 +116,13 @@ copy_runtime_files() {
   # domain-extract-from-code: stack-specific heuristics + domain grammar
   local dxc_heuristics="$SKILLS_OUT/domain-extract-from-code/heuristics"
   mkdir -p "$dxc_heuristics"
-  for f in java-spring.md typescript-nestjs.md clojure.md codegraph.md; do
+  for f in java-spring.md typescript-nestjs.md clojure.md codegraph.md codegraph-workspace.md; do
     cp "$SCRIPT_DIR/domain-extract-from-code/heuristics/$f" "$dxc_heuristics/$f"
   done
   local dxc_grammars="$SKILLS_OUT/domain-extract-from-code/grammars"
   mkdir -p "$dxc_grammars"
   cp "$METAMODELS_DIR/src/grammars/domain.ebnf" "$dxc_grammars/domain.ebnf"
-  echo "  domain-extract-from-code/: 4 heuristics + 1 grammar copied"
+  echo "  domain-extract-from-code/: 5 heuristics + 1 grammar copied"
 
   # domain-build-code: stack-specific heuristics + domain grammar + metamodel
   local dbc_heuristics="$SKILLS_OUT/domain-build-code/heuristics"
@@ -146,12 +146,15 @@ copy_runtime_files() {
   echo "  domain-refactor/: 1 grammar + 1 reference copied"
 
   # sysreq-extract-from-code: sysreq grammar + metamodel reference
+  local sxc_heuristics="$SKILLS_OUT/sysreq-extract-from-code/heuristics"
+  mkdir -p "$sxc_heuristics"
+  cp "$SCRIPT_DIR/sysreq-extract-from-code/heuristics/codegraph.md" "$sxc_heuristics/codegraph.md"
   local sxc_refs="$SKILLS_OUT/sysreq-extract-from-code/references"
   local sxc_grammar="$SKILLS_OUT/sysreq-extract-from-code/grammar"
   mkdir -p "$sxc_refs" "$sxc_grammar"
   cp "$METAMODELS_DIR/src/metamodels/SYSTEM-REQ-METAMODEL.md" "$sxc_refs/SYSTEM-REQ-METAMODEL.md"
   cp "$METAMODELS_DIR/src/grammars/sysreq.ebnf" "$sxc_grammar/sysreq.ebnf"
-  echo "  sysreq-extract-from-code/: 1 reference + 1 grammar copied"
+  echo "  sysreq-extract-from-code/: 1 heuristic + 1 reference + 1 grammar copied"
 
   # prd-design: grammar + references
   local prd_grammar="$SKILLS_OUT/prd-design/grammar"
@@ -193,7 +196,7 @@ copy_runtime_files() {
   # architecture-extract-from-code: stack heuristics + arch grammar + metamodel
   local axc_heuristics="$SKILLS_OUT/architecture-extract-from-code/heuristics"
   mkdir -p "$axc_heuristics"
-  for f in java-spring.md typescript-nestjs.md clojure.md; do
+  for f in java-spring.md typescript-nestjs.md clojure.md codegraph.md; do
     cp "$SCRIPT_DIR/architecture-extract-from-code/heuristics/$f" "$axc_heuristics/$f"
   done
   local axc_grammars="$SKILLS_OUT/architecture-extract-from-code/grammars"
@@ -201,7 +204,7 @@ copy_runtime_files() {
   mkdir -p "$axc_grammars" "$axc_refs"
   cp "$METAMODELS_DIR/src/grammars/architecture.ebnf" "$axc_grammars/architecture.ebnf"
   cp "$METAMODELS_DIR/src/metamodels/SOFTWARE-ARCHITECTURE-METAMODEL.md" "$axc_refs/SOFTWARE-ARCHITECTURE-METAMODEL.md"
-  echo "  architecture-extract-from-code/: 3 heuristics + 1 grammar + 1 reference copied"
+  echo "  architecture-extract-from-code/: 4 heuristics + 1 grammar + 1 reference copied"
 
   # architecture-build-code: stack heuristics + arch grammar + metamodel
   local abc_heuristics="$SKILLS_OUT/architecture-build-code/heuristics"
