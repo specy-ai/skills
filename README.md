@@ -184,6 +184,9 @@ infrastructure services to a chosen stack (**Java/Spring, TypeScript/NestJS, Clo
 Reverse-engineers source code into a `.domain` model and produces DDD refactoring recommendations.
 Creation / incremental (`git diff` + `.meta.json`) / targeted modes; stack-specific heuristics for
 Java/Spring, TypeScript/NestJS, Clojure; test-aware enrichment.
+When codegraph has lowered the code into an `observed` `.domain` (`codegraph domain`), it starts from
+that file: it keeps its facts, confirms its readings with the domain expert, writes its `opaque`
+predicates and types in the language and resolves its findings, until the model validates as `strict`.
 
 ### `specy:domain-refactor` — Redesign an Extracted Model
 

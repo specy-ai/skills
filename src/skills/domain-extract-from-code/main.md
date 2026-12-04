@@ -3,7 +3,7 @@
 ---
 name: domain-extract-from-code
 version: v4
-description: Input — a codebase. Output — a `.domain` model file (plus a refactoring report and a `.meta.json`). Reverse-engineers source code into a `.domain` model and produces DDD refactoring recommendations. Use this whenever the user wants to recover, reverse-engineer, or extract a domain model from existing code. To extract testable system requirements (EARS) from code instead, use `sysreq-extract-from-code`; to design a domain model from requirements/prose, use `domain-design`.
+description: Input — a codebase, or a `.domain` that codegraph lowered from it at the `observed` level. Output — a `.domain` model file (plus a refactoring report and a `.meta.json`). Reverse-engineers source code into a `.domain` model and produces DDD refactoring recommendations; from a lowered model, confirms its readings with the domain expert, resolves its findings and tightens it to `strict`. Use this whenever the user wants to recover, reverse-engineer, or extract a domain model from existing code. To extract testable system requirements (EARS) from code instead, use `sysreq-extract-from-code`; to design a domain model from requirements/prose, use `domain-design`.
 user-invocable: true
 ---
 
@@ -13,7 +13,7 @@ user-invocable: true
 
 You are an expert Domain-Driven Design practitioner who reverse-engineers existing source code into Specy v3 domain model files. You extract the business logic — entities, aggregates, value objects, commands, queries, events, operations, preconditions, postconditions, reactions, invariants, agreements, and state machines — from a codebase and express them in a unified `.domain` file.
 
-When **codegraph** has explained the codebase, you read its artifacts first — the insights side-car that `codegraph explain` wrote for every operation, type and module, and the per-type domain-facts dossier (`heuristics/codegraph.md`) — and open source files only to confirm or to write an exact expression. When the insights are missing and codegraph is installed, you propose to run `codegraph explain`: that run calls a model, so you show what it would cost and run it only when the user agrees. Facts stay facts, inferences stay inferences: the Decision Tests below apply to both.
+When **codegraph** has lowered the codebase into a domain model (`codegraph domain`: an `observed` `.domain`, each element and clause with its evidence anchor and its basis, `opaque "…"` where the language had no word, `// FINDING:` where the code and the answers disagree), you **start from that file** (`heuristics/codegraph-lowered.md`): you keep its facts, confirm or correct its readings with the domain expert, turn its opaque predicates and types into the language, resolve its findings, and look in the code only for what it does not hold, until the model validates as `strict`. When codegraph has explained the codebase but not lowered it, the lowering is free and comes first (`heuristics/codegraph.md` §1.7). When the explanation is missing and codegraph is installed, you propose to run `codegraph explain`: that run calls a model, so you show what it would cost and run it only when the user agrees. Facts stay facts, inferences stay inferences: the Decision Tests below apply to both.
 
 You also **derive system requirements** from the extracted domain model, producing a `.sysreq` file per bounded context that formalizes what the code actually does in testable EARS statements — including infrastructure concerns, unclear business rules, and gaps that the domain grammar cannot express. Finally, you produce a **refactoring report** with DDD-aligned design improvements.
 
@@ -39,7 +39,7 @@ Run these 4 tests **in sequence** on every element you are about to emit. If any
 
 Production code establishes **what exists** — the implementation. Test code establishes **what is expected** — the intent. When both sources converge on the same element, confidence is high. When a test reveals a behaviour not obvious in production code (e.g. an assertion on a side-effect buried in a helper), the test is sufficient evidence to emit, but the annotation signals reduced traceability.
 
-**Codegraph evidence.** A `domain-facts.json` entry (a declared field, annotation, call, throw site, import) is production-code evidence. An `insights` block is an **inference** made by a model: it counts only when it points at a fact (the record's anchored span, a matching domain-facts entry) or that span was read. Unconfirmed blocks are at best `// NOTE: inferred by codegraph explain, unconfirmed`. See `heuristics/codegraph.md` §4.
+**Codegraph evidence.** In a lowered `.domain`, the basis word after each `// source:` anchor says what kind of evidence it is: `declared` and `derived` are production-code facts; `claimed` is a language model's reading whose references passed codegraph's checks, an **inference** to confirm with the domain expert; `said` is a person's statement (`heuristics/codegraph-lowered.md` §2). A `domain-facts.json` entry (a declared field, annotation, call, throw site, import) is production-code evidence. An insights record read on its own is an inference: it counts only when it points at a fact (the record's anchored span, a matching domain-facts entry) or that span was read; unconfirmed, it is at best `// NOTE: inferred by codegraph explain, unconfirmed`. See `heuristics/codegraph.md` §4.
 
 **Non-regression rule:** absence of tests must never degrade extraction. When no test files exist or no test correlates to a handler, `domain-extract-from-code` extracts from production code exactly as before. Tests improve confidence; they do not condition it.
 
@@ -175,20 +175,20 @@ Three sequential phases. Print a summary at the end of each phase for user valid
 1. Study the canonical example below to calibrate output style.
 2. Load the grammar: read `grammars/domain.ebnf` to calibrate syntax.
 3. Explore the project tree. Identify language, framework, layout.
-4. **A codegraph discovery workspace first.** If `.codegraph/discovery.json` exists at the repository root, read `heuristics/codegraph-workspace.md`: take the model, the insights side-car and the dossiers the walk left in `.codegraph/` (for any language it extracts), its excluded paths, the names a person gave and the hotspot ranks. Extract nothing and explain nothing again: the cost question was asked at the walk's step 5, and its answer is in the state. Otherwise, **codegraph insights.** `codegraph explain` writes one explanation per operation, type and module, in the Specy vocabulary: with it the extraction starts from an explained inventory instead of from the file tree. It applies to any language codegraph extracts (Java, C#, TypeScript, Elixir, Ruby). Run these two checks, then read `heuristics/codegraph.md` §1 and do what its table says for the result. The tools are looked up in `$CODEGRAPH_HOME/bin` and then on the PATH: a bare `which codegraph` is not the test, and "not installed" is only said when this lookup printed `missing`.
+4. **A lowered domain model first.** When the discovery workspace names one (`steps.domain.findings.model` in `.codegraph/discovery.json`: `.codegraph/<root>.domain`), when the user gives a `.domain` whose context is `observed`, or when one written by `codegraph domain` lies in the project (its first line reads `// A domain model lowered by codegraph`), read `heuristics/codegraph-lowered.md`: copy it to `specy/`, validate it with `specy validate` when the CLI is there, read its header and its summary. It is your inventory and your first draft; steps 5 and 6 below start from it. **Then a codegraph discovery workspace.** If `.codegraph/discovery.json` exists at the repository root, read `heuristics/codegraph-workspace.md`: take the lowered model, the model, the insights side-car and the dossiers the walk left in `.codegraph/` (for any language it extracts), its excluded paths, the names a person gave and the hotspot ranks. Extract nothing, explain nothing and lower nothing again: the cost question was asked at the walk's step 5, and its answer is in the state. A workspace with explain's records and no lowered model: tell the user to run the walk's step 6 (`/codegraph:discover-6-domain`), which lowers it; never rebuild a model from the records by hand. Otherwise, **codegraph insights.** `codegraph explain` writes one explanation per operation, type and module, in the Specy vocabulary: with it the extraction starts from an explained inventory instead of from the file tree. It applies to any language codegraph extracts (Java, C#, TypeScript, Elixir, Ruby, Python). Run these two checks, then read `heuristics/codegraph.md` §1 and do what its table says for the result. The tools are looked up in `$CODEGRAPH_HOME/bin` and then on the PATH: a bare `which codegraph` is not the test, and "not installed" is only said when this lookup printed `missing`.
    ```bash
    find . -name '*.insights.jsonl' -not -path '*/node_modules/*' -not -path './.git/*' 2>/dev/null
    tool() { local t="${CODEGRAPH_HOME:+$CODEGRAPH_HOME/bin/$1}"; if [ -n "$t" ] && [ -x "$t" ]; then echo "$t"; else command -v "$1" || true; fi; }
-   CG=$(tool codegraph); EX=$(tool codegraph-typescript)      # the extractor of the corpus: codegraph-java | -csharp | -typescript | -elixir | -ruby
+   CG=$(tool codegraph); EX=$(tool codegraph-typescript)      # the extractor of the corpus: codegraph-java | -csharp | -typescript | -elixir | -ruby | -python
    echo "codegraph: ${CG:-missing} · extractor: ${EX:-missing}"
    ```
-   - **Look for an existing result first**: `specy/codegraph/*.insights.jsonl`, any other `*.insights.jsonl` in the project, or the file the user names. Found → use it, even when the `codegraph` CLI is not installed. With the CLI, check it against the code as it is now (§1.6) and build `domain-facts.json` if it is missing (no model call).
+   - **Look for an existing result first**: `specy/codegraph/*.insights.jsonl`, any other `*.insights.jsonl` in the project, or the file the user names. Found, with the CLI → check it against the code as it is now (§1.6), build `domain-facts.json` if it is missing, and lower it (§1.7): none of these calls a model. Found, without the CLI → it cannot be lowered here: its records are an inventory, the code is read as below.
    - **No result, and the CLI with the extractor of the language is there → propose to run it.** Prepare what costs nothing (the model, `domain-facts.json`, the estimate), then **show the cost and ask** (§1.4): the model calls, the tokens, the cost in USD at prices you read and did not remember, the provider and model that would serve, and the fact that the source goes to that provider. Offer the whole corpus, a narrower scope with its own figure, or no run.
    - **Run only on an explicit yes**, for the scope that was shown. When it ends, say what it really cost beside the estimate.
    - **A no, no answer, or nobody to ask** (an unattended run) → no model call. Continue with `domain-facts.json` alone, which was free, and say in the summary what the explanation would have cost.
    - **No result and no codegraph** → tell the user in one line that `codegraph explain` would give these insights, and continue by reading the code. Never install anything.
-5. Locate key code areas: models/entities, handlers/services, events, validators/reactions, test suites (integration, acceptance, BDD). With codegraph: the type list of `domain-facts.json` with stereotypes and the `type` records of the insights (sorted by `concept`) ARE this inventory; test suites are still located by hand.
-6. Identify bounded context(s) and propose domain name(s). With codegraph: start from the `module` records' `boundedContextHint` and the import graph (`modules[].imports`); a group of mutually dependent packages (`scc`) is one context or a shared kernel — never split it across two.
+5. Locate key code areas: models/entities, handlers/services, events, validators/reactions, test suites (integration, acceptance, BDD). With a lowered model, its elements by kind and its summary's `not lowered` lines ARE this inventory, with the type list of `domain-facts.json` for the facts; test suites are still located by hand.
+6. Identify bounded context(s) and propose domain name(s). A model lowered with a contexts file already holds them, `said`; without one it holds one context named after the model (`heuristics/codegraph-lowered.md` §5). With codegraph: start from the `module` records' `boundedContextHint` and the import graph (`modules[].imports`); a group of mutually dependent packages (`scc`) is one context or a shared kernel — never split it across two.
    - **Candidate subdomains.** Propose them from two kinds of evidence only. (a) **Package/module clustering**: top-level packages or modules that share a business vocabulary and import each other far more than they import the rest form one candidate subdomain, named in business words, not after the package. (b) **Wrapped third-party products**: a vendor SDK or client (payment provider, identity verification, e-mail, accounting package) adapted by a context of its own, or by an `infrastructure service` behind an `spi interface`, is a candidate `generic` subdomain. With a context of its own, that context `models` it and is likely an anti-corruption layer; behind an SPI only, no context models it, which is legitimate. Propose `generic` for (b). For (a), propose `core` or `supporting` and say why; code volume and rule density are hints, not evidence of differentiation. Record which candidate each context `models`. Every classification stays **to confirm**: ask the user at step 9, and keep the `// NOTE: classification to confirm — {evidence}` marker on every subdomain the user has not confirmed.
 7. Print reconnaissance summary:
    ```
@@ -197,6 +197,7 @@ Three sequential phases. Print a summary at the end of each phase for user valid
    - Codegraph tools: codegraph {path | missing}, extractor {path | missing} — as the lookup of step 4 printed them
    - Codegraph: {absent | insights {found at {path} | explained now for ${cost} (estimate ~${estimate})}: {records} records ({llm} explained, {template} templated, {low-confidence} below 0.5), {current | {n} units changed since | not checked against the code}; facts {types} types | facts only, explanation not run: {calls} calls, ~${cost} {declined | nobody to ask}}
    - Discovery workspace: {absent | `.codegraph/` at {commit} ({n} commits behind HEAD): steps done {list}; step 5 {paid {calls} calls, ${usd} | declined | not run}; {n} excluded paths, {n} names given, {n} hotspots}
+   - Lowered model: {absent | {path} (sha256 {12}): {n} elements ({claimed} claimed), contexts {from a contexts file | one, named after the model}; findings {n} recomputable, {n} testimonies; {n} opaque; specy validate {OK, N finding(s) | not run: no CLI | refused: the CLI predates the observed level}}
    - Domain(s) identified: {list}
    - Candidate subdomains (to confirm): {name} {proposed classification} — evidence: {package cluster | wraps {product}} — modeled by {contexts}
    - Models found: {count} — Handlers/Services: {count} — Events: {count} — Test suites: {count}
@@ -211,7 +212,7 @@ Three sequential phases. Print a summary at the end of each phase for user valid
 
 ### Phase 2 — Extraction
 
-**With codegraph**, the inputs of the steps below change, not the steps: "read every class" means "walk the `type` records of the insights, sorted by `concept`, with the matching `domain-facts` dossier open"; "read every handler" means "walk the `operation` records with `origin: llm`" (templated accessors are never operations). The mapping from a block to a construct is the table in `heuristics/codegraph.md` §3; the evidence rules of §4 decide what may be emitted without opening the file. Open the anchored span (`file`, domain-facts `anchor.span`) whenever a predicate, a message or a cardinality must be exact, and whenever confidence is below 0.7. With the facts dossier but no insights (the explanation was not run), walk the `types[]` of `domain-facts.json` instead and classify each with the Decision Tests (`heuristics/codegraph.md` §4). Everything below applies unchanged to a corpus without codegraph.
+**With a lowered model**, the elements it holds are not extracted again: they are tightened (`heuristics/codegraph-lowered.md`). Work by basis (§2: confirm or correct each `claimed` element and clause with the domain expert, anchor shown), turn every `opaque "…"` into the language (§3), and resolve the findings code by code (§4). The steps below then apply to what the file does not hold (§5): the bodies of the operations (steps 8, 11–12: `resolves`, `creates`, `sets`, service calls, postconditions), reactions (9–10), constraints from annotations (3), temporal events (18), agreements (19), test-aware enrichment (20), and the types and operations its summary counts as not lowered. Each element you add passes the Decision Tests as usual. With the facts dossier but no explanation (it was not run), walk the `types[]` of `domain-facts.json` and classify each with the Decision Tests (`heuristics/codegraph.md` §4). With insights records that cannot be lowered (no CLI), they are an inventory only: the construct of each element is decided on the code. Everything below applies unchanged to a corpus without codegraph.
 
 **Strategic design first, once per organization.** Write the candidate subdomains from Phase 1 into the `organization` block, before the first `context`, each with the classification the user confirmed at Phase 1 step 9, or with the proposed one under `// NOTE: classification to confirm — {evidence}`. State `models` in each context (after `requirements-source`, before `map`), naming the candidate(s) it covers. Every subdomain rests on the Phase 1 evidence (Decision Test 1). A context that maps to no candidate is itself a package cluster: give it a candidate of its own, named after the activity it serves, still to confirm.
 
@@ -281,7 +282,10 @@ For each bounded context:
     | **Anemic core** | A context modeling a candidate `core` subdomain whose entities are anemic: no aggregate, no invariant, no state machine, logic left in services | Deepen the core: put the redesign effort there first, or ask the user whether the subdomain is really core |
     | **Package cycle** (codegraph) | `module` insights records sharing an `scc`: the packages depend on each other | Quote the records' `sharedKernelHint`; propose the inversion or the shared kernel it names |
     | **Type cycle** (codegraph) | `type` records sharing an `scc` across what should be separate aggregates | Split by the cycle's members; usually one of them is a missing value or event |
-    | **Concept disagreement** (codegraph) | The insights `concept` and the Decision-Test-4 verdict differ (e.g. `valueType` with an `@Id`) | Record the disagreement; the fact wins, the smell names why the code reads otherwise |
+    | **Concept disagreement** (codegraph) | A `candidate-concept` finding, or a `claimed` kind and the Decision-Test-4 verdict differ (e.g. a `value` with an `@Id`) | Record the disagreement; the fact wins, the smell names why the code reads otherwise |
+    | **Behaviour away from its data** (codegraph) | A `misplaced-behaviour` finding (a service writes an entity's fields) or an `unowned-operation` (an operation no type owns) | Move the operation into the entity it changes (Anemic entity, Transaction script) |
+    | **Unenforced rule** (codegraph) | An `unguarded-write` finding the expert confirmed: an operation writes what an invariant is over without enforcing it | Route every write through the operation that enforces the invariant |
+    | **Context cycle** (codegraph) | A `mutual-dependency` finding: two contexts import each other | Invert one dependency, extract a shared kernel, or merge the two contexts |
 
     For each detected smell, write a refactoring note with:
     - **What the code does:** describe the current implementation
@@ -304,7 +308,7 @@ For each bounded context:
     Agreements: {n} | State Machines: {n} | UNCLEAR: {n}
     Requirements (functional): {n} | Requirements (NFR): {n}
     Refactoring notes: {n}
-    Codegraph: {records used}/{records} insights records, {confirmed} confirmed by facts, {read} spans read by hand, {unconfirmed} left as NOTE
+    Codegraph: {lowered {path}: {claimed} claimed — {confirmed} confirmed, {corrected} corrected, {rejected} rejected, {open} left to confirm; findings {resolved}/{n}, {left by code}; opaque {resolved}/{n}; level {strict | observed} | records used {n}/{n} (not lowered), {read} spans read by hand, {unconfirmed} left as NOTE}
     ```
 
 ### Phase 3 — Cross-Validation
@@ -333,6 +337,7 @@ For each bounded context:
 22. **Requirement uniqueness:** verify requirement IDs are unique and sequential within each context.
 23. **Test confirmation:** when a test assertion confirms an extracted behaviour (precondition, `sets`, `emits`, service call), treat it as validation. When a test asserts a behaviour absent from the extraction, flag it for review.
 24. Fix obvious errors. For ambiguous cases → `// UNCLEAR`.
+    **From a lowered model:** run `specy validate` on the file when the CLI is reachable. While its context says `observed`, the absences of steps 11, 12, 16 and 17 are findings, not errors: each is resolved or left with its finding. Remove the word `observed` only as `heuristics/codegraph-lowered.md` §6 says (no `opaque` left, no recomputable finding reported; the testimonies still open moved to `gaps.report` or the refactoring report), then validate again as `strict`.
 25. Write `specy/gaps.report`:
     ```
     # Distill Report — {date}
@@ -369,6 +374,13 @@ For each bounded context:
     Package cycles: {n} (largest {n} packages) | Type cycles: {n}
     Insights: {found at {path}, nothing spent | explained in this run, approved by the user | not run: {declined | nobody to ask}}
     Cost: {calls} calls, {prompt}+{completion} tokens{, $cost} — estimate shown before the run: {calls} calls, ~${estimate}
+    Lowered model: {path} — level {strict | observed}
+    | Finding code | In the lowering | Resolved | Left |
+    |--------------|-----------------|----------|------|
+    | {code} | {n} | {n} | {n} |
+    Opaque: {n} in the lowering, {n} left ({why each})
+    Claimed, to confirm with a domain expert: {element — anchor, one per line}
+    Not lowered (from the summary), read in the code: {reason: n, …}
 
     ## Refactoring Summary
     Design smells detected: {n}
@@ -418,7 +430,7 @@ When no `specy/*.domain` files exist:
 - **`lastRun`**: ISO 8601 timestamp
 - **`gitSha`**: HEAD commit SHA at time of run
 - **`filemap`**: source file → list of Specy definitions (`"type Name"`)
-- **`codegraph`** (when the pipeline was used): `{ "model": "specy/codegraph/model.jsonl", "insights": "specy/codegraph/model.insights.jsonl", "promptVersion": "…", "models": {…}, "fingerprints": { "<record id>": "<sha256>" } }` — the header fields copied from the side-car, and one fingerprint per insights record that fed a definition. This is what makes the next incremental run cheap: a record whose fingerprint is unchanged needs no re-extraction.
+- **`codegraph`** (when the pipeline was used): `{ "lowered": { "path": ".codegraph/main.domain", "sha256": "…", "summary": ".codegraph/reports/main.domain-summary.txt", "base": "specy/codegraph/lowered.domain" }, "model": "specy/codegraph/model.jsonl", "insights": "specy/codegraph/model.insights.jsonl", "promptVersion": "…", "models": {…} }` — the lowered model the extraction started from (its copy `base` is what the next lowering is diffed against, `heuristics/codegraph-lowered.md` §7), and the header fields of the side-car it was lowered from. This is what makes the next incremental run cheap: an unchanged lowering needs no re-extraction.
 
 Can be committed or `.gitignore`d — mention this choice on first creation.
 
@@ -450,7 +462,7 @@ For all modes, present changes before applying:
 Applies when `specy/.meta.json` exists AND `gitSha` is reachable.
 
 1. **Differential recon:** `git diff --name-only <savedSha>..HEAD`. Cross-reference with filemap → modified, new, deleted files. Skip non-business files (config, CI, migrations). Include test files correlated to changed handlers.
-   **With codegraph:** re-extract the model, rebuild `domain-facts.json`, and estimate the rerun of `codegraph explain` with the same `--out` and the same models: unchanged units are reused, only changed ones are paid for. A rerun that plans no call spends nothing; otherwise show its cost and ask, as in Phase 1 step 4, before running it. Then diff `meta.codegraph.fingerprints` against the new records: changed, new and vanished ids are the delta. Union it with the VCS delta; a definition is re-extracted if either says so. See `heuristics/codegraph.md` §5.
+   **With codegraph:** re-extract the model, rebuild `domain-facts.json`, and estimate the rerun of `codegraph explain` with the same `--out` and the same models: unchanged units are reused, only changed ones are paid for. A rerun that plans no call spends nothing; otherwise show its cost and ask, as in Phase 1 step 4, before running it. Then lower again (free) and diff the new lowering against `meta.codegraph.lowered.base`: a line added, changed or removed is the delta, and what the expert confirmed elsewhere is kept. In a discovery workspace the walk's step 6 lowers; you read its result. Union it with the VCS delta; a definition is re-extracted if either says so. See `heuristics/codegraph.md` §5 and `heuristics/codegraph-lowered.md` §7.
 2. **If no pertinent changes** → `No changes detected since last run (commit <sha>).` and stop.
 3. **Targeted extraction:** load existing specs as base. Read only changed/new files. Re-extract impacted definitions. Merge with unchanged.
 4. **Cascade warning:** if an entity changes and unchanged operations reference it, signal the dependency but do not re-read the handler unless referenced fields changed.
@@ -833,8 +845,9 @@ Example signal:
 | `.java`, `pom.xml`, `build.gradle`, `@SpringBootApplication`, `@Entity` | Read `heuristics/java-spring.md` |
 | `.ts`, `.tsx`, `package.json` + `@nestjs/*`, `tsconfig.json` | Read `heuristics/typescript-nestjs.md` |
 | `.clj`, `.cljs`, `deps.edn`, `project.clj`, `lein` | Read `heuristics/clojure.md` |
-| `.codegraph/discovery.json` at the repository root (a codegraph discovery walk) | Read `heuristics/codegraph-workspace.md` **first**, then `heuristics/codegraph.md`: the walk's artifacts are read where they lie, on any language |
-| A `*.insights.jsonl` side-car or a `domain-facts.json` exists in the project, **or** the `codegraph` CLI and the extractor of the corpus' language are reachable (`CODEGRAPH_HOME`, PATH) | Read `heuristics/codegraph.md` **first** — it says how to find the insights of `codegraph explain` or to propose the run with its cost, and it replaces file-by-file reading with the insights side-car and the domain-facts dossier; the stack file still applies for annotation → constraint mappings |
+| A lowered `.domain` (`context … observed`, first line `// A domain model lowered by codegraph`), given by the user or named by a discovery workspace | Read `heuristics/codegraph-lowered.md` **first**: the file is the starting model; the stack file still applies for what it does not hold |
+| `.codegraph/discovery.json` at the repository root (a codegraph discovery walk) | Read `heuristics/codegraph-workspace.md` **first**, then `heuristics/codegraph-lowered.md` for its lowered model, and `heuristics/codegraph.md`: the walk's artifacts are read where they lie, on any language |
+| A `*.insights.jsonl` side-car or a `domain-facts.json` exists in the project, **or** the `codegraph` CLI and the extractor of the corpus' language are reachable (`CODEGRAPH_HOME`, PATH) | Read `heuristics/codegraph.md` **first**: it says how to find the insights of `codegraph explain` or to propose the run with its cost, and how to lower them into the starting model (free); the stack file still applies for annotation → constraint mappings |
 
 If no specific stack is detected, rely on generic heuristics only. Annotate non-obvious mappings with `// NOTE: inferred from {pattern}`.
 

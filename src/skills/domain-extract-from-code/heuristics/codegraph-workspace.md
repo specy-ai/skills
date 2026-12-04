@@ -4,9 +4,11 @@ Load this file when the repository holds `.codegraph/discovery.json` at its
 root: the state of a **discovery walk** run with the `codegraph` plugin
 (`/codegraph:discover`). The walk has done the free work already — models,
 dossiers, chains, hotspots — and, at its step 5, asked the person whether to
-pay for `codegraph explain`. This file says where to find what it left and
-what to take from it. Read `heuristics/codegraph.md` afterwards for how the
-records and the dossiers map onto the grammar: that does not change.
+pay for `codegraph explain`. At its step 6 it lowers the model and those answers
+into an `observed` `.domain` with `codegraph domain`, and hands that file to
+this skill. This file says where to find what it left and what to take from
+it. The lowered file is the starting point: read
+`heuristics/codegraph-lowered.md` for how to work from it.
 
 You **read** the workspace and never write in it, never re-extract a model,
 never re-run the walk's queries. Your outputs stay in `specy/`, as always.
@@ -30,10 +32,24 @@ model):
 | the model | `.codegraph/<root>.jsonl` (its store `<root>.db` is a cache) |
 | the insights side-car | `.codegraph/<root>.insights.jsonl`, exported from the store `<root>.insights.db` |
 | the dossiers | `.codegraph/<root>.domain-facts.json` (step 6 of the walk) |
+| **the lowered model** | `.codegraph/<root>.domain` (step 6), named by `steps.domain.findings.model` |
+| what the lowering left out | `.codegraph/reports/<root>.domain-summary.txt`: its stderr, the counts by reason |
+| the contexts file, when a person kept one | `.codegraph/<root>.contexts.json` (`codegraph.contexts/1`) |
 | the source root | `corpus.roots[].src`, relative to the repository |
 
-A side-car missing beside a model means step 5 ran no explanation: read the
-dossiers and the source, as `heuristics/codegraph.md` says for that case.
+- **A lowered model is there:** start from it
+  (`heuristics/codegraph-lowered.md`). Its anchors are relative to the
+  source root.
+- **explain's store or side-car is there, and no lowered model:** step 6 has
+  not lowered it. Tell the user to run the walk's step 6
+  (`/codegraph:discover-6-domain`), which runs `codegraph domain` and hands
+  the file back to this skill. Do not lower into the workspace yourself, and
+  do not rebuild a domain model from the records by hand. If the user would
+  rather go on without it, read the dossiers and the source, as for a
+  corpus with no explanation.
+- **A side-car missing beside a model** means step 5 ran no explanation: read
+  the dossiers and the source, as `heuristics/codegraph.md` says for that
+  case.
 
 ---
 
@@ -59,6 +75,10 @@ said, and it overrides a reading.
   them before handing over: per module, domain, application, infrastructure
   or undecided, from purity, position in the chains and invariant evidence.
   A prior for Decision Test 2, never a substitute for it.
+- **The lowered model** — `steps.domain.findings.model`: the path of
+  `<root>.domain`, its elements by kind, its findings by code, what was not
+  lowered. The boundaries file it was lowered with, when there was one, is
+  `steps.meaning.boundaries` (relative to `.codegraph/`).
 - **The open questions** — `questions[]` with `status: "open"`: copy those
   of steps `stimuli`, `meaning` and `domain` into `gaps.report`.
 - **The commit** — `corpus.commit`: if it is not `git rev-parse HEAD`, say by
