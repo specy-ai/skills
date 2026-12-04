@@ -57,7 +57,7 @@ Parser 2.2.0 adds, for an `observed` context only (DOMAIN-METAMODEL.md, Conforma
 
 ### Levels, opaque types and quoted names in the parsed form
 
-Since parser 2.2.0 a context carries the level it states, `"level": "observed"` (or `"strict"` when written; absent when not). A clause an `observed` context leaves out (an identity, a read-only entity's `sourcedFrom`, a query's `readsFrom` or `returns`, a compensation's command) is absent from the document, as it is from the text.
+Since parser 2.2.0 a context carries the level it states, `"level": "observed"` (or `"strict"` when written; absent when not). A clause an `observed` context leaves out (an identity, a read-only entity's `sourcedFrom`, a query's `readsFrom` or `returns`, a compensation's command, a repository's `for`, an external event's `from`, a temporal event's `anchor`) is absent from the document, as it is from the text, and an enum with no value has `"values": []`.
 
 A name is the name, unquoted, wherever the document holds one as a value (`"name": "Basket.Line"`, `"entities": ["Basket.Line"]`): a quoted name `@"…"` is the same name as its bare spelling. Types and parameters are held as their DSL text (`"type": "list<Money>"`, `"accepts": ["percent : int"]`), so there a name that needs quoting stays quoted (`"type": "@\"Basket.Line\""`, `"accepts": ["@\"reference\" : string"]`), and an opaque type keeps its words (`"type": "opaque \"java.lang.StringBuilder\""`). The printers, DSL and Markdown, quote a name back only where the grammar's identifier rules cannot hold it, so a model whose names are all bare prints as before.
 

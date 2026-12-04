@@ -9,7 +9,7 @@
 // `strict` (the default, for designed models) and `observed` (for models
 // extracted from code), stated by a bounded context for everything written in
 // it. The clauses a strict model requires and an extraction cannot always
-// establish are written optional here; the semantic rules at the foot of this
+// establish are written optional here (rule 22 lists them); the semantic rules at the foot of this
 // file say which are rejections under `strict` and findings under `observed`
 // (rules 21 to 27). Every other production is legal at both levels.
 //
@@ -220,7 +220,7 @@ idNumber         = digit , digit , digit ;
 enumDef          = "enum" , typeName , [ "of" , typeName ]
                  , [ description ] , [ metadataBlock ] , "{"
                  , [ satisfiesDecl ]
-                 , enumValue , { [ "," ] , enumValue }
+                 , [ enumValue , { [ "," ] , enumValue } ]   (* one at least under strict: rule 22 *)
                  , "}" ;
 
 enumValue        = identifier , [ "=" , literalValue ] , [ description ] ;
@@ -562,7 +562,7 @@ causedByClause   = "caused-by" , typeName ;
 externalEventDef = "external" , "event" , typeName
                  , [ description ] , [ metadataBlock ] , "{"
                  , [ satisfiesDecl ]
-                 ,   "from" , ( typeName | stringLiteral )
+                 , [ "from" , ( typeName | stringLiteral ) ]   (* required under strict: rule 22 *)
                  , [ aboutClause ]
                  ,   fieldsBlock      (* must carry an id — the correlation id *)
                  , "}" ;
@@ -596,7 +596,8 @@ errorEventDef    = "error" , "event" , typeName
 
 temporalEventDef = relativeTemporalEvent
                  | absoluteTemporalEvent
-                 | recurringTemporalEvent ;
+                 | recurringTemporalEvent
+                 | unanchoredTemporalEvent ;   (* observed only: rule 22 *)
 
 relativeTemporalEvent = "temporal" , "event" , typeName
                       , [ description ] , [ metadataBlock ] , "{"
@@ -625,6 +626,16 @@ recurringTemporalEvent = "temporal" , "event" , typeName
                        , [ guardBlock ]
                        ,   fieldsBlock
                        , "}" ;
+
+// A temporal event whose anchor an extraction could not state: legal in an
+// `observed` context only, where its absence is the finding `no-anchor`.
+unanchoredTemporalEvent = "temporal" , "event" , typeName
+                        , [ description ] , [ metadataBlock ] , "{"
+                        , [ satisfiesDecl ]
+                        , [ aboutClause ]
+                        , [ guardBlock ]
+                        ,   fieldsBlock
+                        , "}" ;
 
 // Evaluated at firing time. If false, the event is silently suppressed — no fact
 // is recorded and no reaction triggers. This is what absorbs cancellation.
@@ -691,7 +702,7 @@ describedByClause = "described-by" , typeName ;
 // getById / findByField / search, never store or remove.
 // -----------------------------------------------------------------------------
 
-repositoryDef    = [ "read-only" ] , "repository" , typeName , "for" , typeName
+repositoryDef    = [ "read-only" ] , "repository" , typeName , [ "for" , typeName ]   (* required under strict: rule 22 *)
                  , [ description ] , [ metadataBlock ] , "{"
                  , [ satisfiesDecl ]
                  , [ describedByClause ]
@@ -1146,6 +1157,8 @@ newline          = "\n" ;
 //  5. A non-root child entity listed in an aggregate's `entities { }` must NOT
 //     have a repository derived for it.
 //  6. A state machine has exactly one start state (one `[*] --> s` transition).
+//     Under `observed` a machine may have none: the code names none. (The domain
+//     validator does not check this rule at either level; the RDF shapes do.)
 //  7. Multiple state machines on one entity must govern DISJOINT aspects of state.
 //  8. `projected-by` is meaningful only with `synced-via asynchronous-projection`.
 //  9. An `spi interface` must have exactly one `describes`; an `api interface`
@@ -1197,7 +1210,11 @@ newline          = "\n" ;
 //     aggregate, a read-only entity and a command declare an `identity`
 //     (`no-identity`); a read-only entity states `sourced-from` (`no-source`); a
 //     query states `reads-from` (`no-repository`) and `returns` (`no-return`);
-//     `enforcement compensation` names its command (`no-compensating-command`).
+//     `enforcement compensation` names its command (`no-compensating-command`);
+//     a repository, read-only or not, names its entity with `for`
+//     (`no-entity`); an external event states `from` (`no-source`); a temporal
+//     event has an anchor (`no-anchor`); an enum lists at least one value
+//     (`no-value`).
 // 23. Opaque [strict: reject / observed: finding]: `opaque "…"` shall not appear in a `strict` context,
 //     as a type or as an expression. Under `observed` each is the finding
 //     `opaque`. An opaque expression is not evaluated and its text is not read
@@ -1217,8 +1234,9 @@ newline          = "\n" ;
 //     Findings). An unknown code, or a finding in a `strict` context, is
 //     reported. A RECOMPUTABLE finding follows from the text of the model, and a
 //     validator reports it whether or not it is written: `no-identity`,
-//     `no-source`, `no-repository`, `no-return`, `no-compensating-command`
-//     (rule 22), `no-provider` (rule 9), `opaque` (rule 23). A TESTIMONY is a
+//     `no-source`, `no-repository`, `no-return`, `no-compensating-command`,
+//     `no-entity`, `no-anchor`, `no-value` (rule 22), `no-provider` (rule 9),
+//     `opaque` (rule 23). A TESTIMONY is a
 //     fact about the code that the text does not hold; only the extraction can
 //     give it, and it shall be written: `candidate-concept`, `unowned-operation`,
 //     `misplaced-behaviour`, `safe-disagrees`, `implied-command`,

@@ -127,6 +127,11 @@ A bounded context states its level after its name and shortname: `context Orderi
 | Repository of a query (`reads-from`) | required | optional; `no-repository` |
 | Result of a query (`returns`) | required | optional; `no-return` |
 | Command of an `enforcement compensation` | required | optional; `no-compensating-command` |
+| Entity of a repository or a read-only repository (`for`) | required | optional; `no-entity` |
+| Source of an external event (`from`) | required | optional; `no-source` |
+| Anchor of a temporal event (`reference … offset`, `instant`, `schedule`) | required | optional; `no-anchor` |
+| Values of an enum | at least one | none allowed; `no-value` |
+| Start state of a state machine (`[*] --> s`) | one (not checked by the domain validator; the RDF shapes check it) | none allowed: the code names none |
 | Provider of an spi interface (`describes`) | reported when absent | optional; `no-provider` |
 | [`opaque`](#opaque) type or expression | not allowed | allowed; `opaque` |
 | [Quoted names](#names-and-quoting) | allowed | allowed |
@@ -175,7 +180,10 @@ The form is `// FINDING: <code>: <text>`. The code comes from a closed list and 
 | Code | Kind | Reported when |
 |---|---|---|
 | `no-identity` | recomputable | an entity, aggregate, read-only entity or command declares no identity |
-| `no-source` | recomputable | a read-only entity states no `sourced-from` |
+| `no-source` | recomputable | a read-only entity states no `sourced-from`, or an external event no `from` |
+| `no-entity` | recomputable | a repository or a read-only repository names no entity (`for`), as a module of functions answered a repository does |
+| `no-anchor` | recomputable | a temporal event has no anchor |
+| `no-value` | recomputable | an enum declares no value |
 | `no-repository` | recomputable | a query states no `reads-from` |
 | `no-return` | recomputable | a query states no `returns` |
 | `no-compensating-command` | recomputable | an `enforcement compensation` names no command |
