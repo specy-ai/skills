@@ -5,6 +5,11 @@
 - [Domain model metamodel](#domain-model-metamodel)
   - [Convention](#convention)
     - [Texts, names, arguments and durations](#texts-names-arguments-and-durations)
+    - [Names and quoting](#names-and-quoting)
+  - [Conformance levels](#conformance-levels)
+    - [Opaque](#opaque)
+    - [Findings](#findings)
+    - [Evidence and basis](#evidence-and-basis)
   - [Organization](#organization)
     - [Subdomain](#subdomain)
     - [Bounded Context](#bounded-context)
@@ -97,6 +102,142 @@ The expressions of a model (invariants, conditions, guards, assignments, argumen
 
 The parsed form keeps the three distinctions ([MODEL-FORMATS.md, Expressions in the parsed form](MODEL-FORMATS.md#expressions-in-the-parsed-form)).
 
+### Names and quoting
+
+Type names are written in `PascalCase` (`Order`, `PlaceOrder`); field names, parameters, operations and enum values in `camelCase`. A model extracted from code keeps the names the code uses, and some of them fit neither rule: a class nested in another (`Basket.Line`), a module named by its path (`packages/order/src/routes.ts`), a private field (`#secret`), a name that is one of the language's keywords (`reference`, `value`). Such a name is written **quoted**, as a string literal prefixed with `@`: `@"Basket.Line"`, `@"packages/order/src/routes.ts"`, `@"#secret"`, `@"reference"`. A quoted name is legal wherever a name is, declared or referenced, at both [conformance levels](#conformance-levels), and:
+
+- it is **one name**, whatever it contains: the dot of `@"Basket.Line"` qualifies nothing;
+- it is **never a keyword**: a field called `reference` may be written `@"reference"` wherever the bare word would be read as the keyword;
+- it is **the same name as its bare spelling** when it has one: `@"Order"` and `Order` name the same element;
+- it is not empty, holds no line break and, like every string of the language, no `"`.
+
+The `@` is the prefix the Data & Operation model uses for the same purpose (DATA-OPERATION-METAMODEL.md, Convention), so a name crosses from one model to the other unchanged. An identifier may also be capitalised bare (`CURRENCY`, `WEB`, a shortname `ORD`, an operation `Button`), except a call's named argument and a metadata key, where a capitalised name is written quoted.
+
+## Conformance levels
+
+A domain model is designed or observed. **Designed forward**, from requirements, by a person or an agent, it is written under the `strict` level: every clause the metamodel requires is stated, and every expression is written in the expression language, so the model can be checked, run and generated from. **Extracted backward**, from an existing codebase (for instance by lowering a code graph and an analysis of it), it is written under the `observed` level: the same language, but what an extraction cannot always establish (an entity's identity, the repository a query reads from, a rule the code applies but no expression states) may be left out or worded instead of written, and each such absence is a [finding](#findings), not an error. One language, two confidence levels.
+
+A bounded context states its level after its name and shortname: `context Ordering (ord) observed { … }`. When omitted, the level is `strict`. The level governs every module and definition written in the context; a module or a definition written outside any context is `strict`, and each context of an organization states its own.
+
+| | `strict` (default) | `observed` |
+|---|---|---|
+| Who writes it | a designer or a design agent | an extraction from code |
+| Identity of an entity, aggregate, read-only entity, command | required | optional; its absence is the finding `no-identity` |
+| Source of a read-only entity (`sourced-from`) | required | optional; `no-source` |
+| Repository of a query (`reads-from`) | required | optional; `no-repository` |
+| Result of a query (`returns`) | required | optional; `no-return` |
+| Command of an `enforcement compensation` | required | optional; `no-compensating-command` |
+| Provider of an spi interface (`describes`) | reported when absent | optional; `no-provider` |
+| [`opaque`](#opaque) type or expression | not allowed | allowed; `opaque` |
+| [Quoted names](#names-and-quoting) | allowed | allowed |
+| [Evidence anchors](#evidence-and-basis) | optional | expected on every element and clause |
+| [Findings](#findings) | none to write | written where only the extraction knows the fact |
+
+Every other rule of the language applies at both levels. The levels differ only in which absences reject a model and which are reported on it, and in `opaque`. A `strict` model that validates with no error and no warning validates as well with the level word changed to `observed`, with no finding. Lowering a codebase into an `observed` model, then stating what it leaves out until it validates as `strict`, is the intended path from "what the code does" to "what the design says"; the count of its findings is its distance to `strict`.
+
+An `observed` model is a description. A tool that runs a model (an interpreter of its operations, a generator of its instances) may refuse one that leaves a required clause out or holds an opaque expression, and never evaluates an opaque expression.
+
+Relations:
+- 1..1 "governs" relation with a bounded context
+
+### Opaque
+
+Where the language expects an expression or a type and the extraction has none it can write, an `observed` model writes `opaque` and the words it has, between quotes:
+
+- an **expression**: a precondition's or an invariant's predicate as the code or a reading of it words it, `precondition quantityNotNegative { opaque "the quantity is zero or more" } rejects "negative quantity"`. An opaque expression may stand wherever an expression may; it is not evaluated, and its text names nothing a rule resolves;
+- a **type**: a field's, a parameter's or a return's type that the type language has no word for, as the code writes it, `trail : opaque "java.lang.StringBuilder"`, `describe(input : opaque "Order | Order[]")`, and `opaque "?"` where the code writes no type at all. An opaque type has no members.
+
+`opaque` is not allowed under `strict`: a designed model states the type, or the expression.
+
+### Findings
+
+A finding is what an `observed` model says where the code does something the model cannot state, or where it leaves out what a `strict` model would require. It is not an error: an `observed` model with findings is valid.
+
+Findings are of two kinds, and only one of them has to be written:
+
+- A **recomputable** finding follows from the text of the model: a missing identity, an `opaque` type. A validator reports it each time it runs, whether or not the file says so. An extraction may still write one, to say why.
+- A **testimony** is a fact about the code that the text does not hold: a concept answered with low confidence, an operation the extraction found no owner for, a command an entry point implies but no type declares. Only the extraction can give it, so it shall be written.
+
+A finding is written as a comment after the element, or the clause, it is about:
+
+```
+entity @"Basket.Line" :: "One line of a basket, with its amount." {
+  // source: com/acme/order/Basket.java:27-46 claimed
+  // FINDING: no-identity: none was answered and no field carries an identity annotation
+  fields {
+    amount : long
+  }
+}
+```
+
+The form is `// FINDING: <code>: <text>`. The code comes from a closed list and the text after it is free. Like an evidence anchor, it is a comment to the grammar and a record to the tooling: a validator reports a finding whose code is not on the list, and a finding written in a `strict` context.
+
+| Code | Kind | Reported when |
+|---|---|---|
+| `no-identity` | recomputable | an entity, aggregate, read-only entity or command declares no identity |
+| `no-source` | recomputable | a read-only entity states no `sourced-from` |
+| `no-repository` | recomputable | a query states no `reads-from` |
+| `no-return` | recomputable | a query states no `returns` |
+| `no-compensating-command` | recomputable | an `enforcement compensation` names no command |
+| `no-provider` | recomputable | an spi interface names no provider (`describes`) |
+| `opaque` | recomputable | an `opaque` type or expression |
+| `candidate-concept` | testimony | a concept read with low confidence, or against a fact of the code (a value whose field the code marks as an identity) |
+| `unowned-operation` | testimony | an operation of the code that no element owns |
+| `misplaced-behaviour` | testimony | an operation owned by a service writes the fields of an entity |
+| `safe-disagrees` | testimony | an operation read `safe` writes, or one read `unsafe` writes nothing and calls nothing outside |
+| `implied-command` | testimony | a command an entry point implies and no type declares |
+| `implied-query` | testimony | a query an entry point implies and no type declares |
+| `implied-event` | testimony | an event a reading names and no type declares; its text says which line of the code evidences it, if any |
+| `unraised-event` | testimony | an event type no operation of the code raises |
+| `unanchored-precondition` | testimony | a precondition the extraction could tie to no line of the code |
+| `unguarded-write` | testimony | an operation writes a field an invariant constrains and is not among those that enforce it |
+| `unevidenced-transition` | testimony | no rule of a transition's operation writes the state it changes |
+| `unknown-state` | testimony | a state that is no value of the enum the state field is typed by |
+| `unqualified-dependency` | testimony | a dependency between two bounded contexts with no pattern stated |
+| `mutual-dependency` | testimony | two bounded contexts that depend on each other |
+
+The recomputable codes are the absences this document lets an `observed` context leave, plus `opaque`; the testimonies are the extraction's. The Data & Operation model keeps its own list (DATA-OPERATION-METAMODEL.md, Findings), and the two share a code where they share a meaning: `opaque`. A `strict` model has no finding to write.
+
+Relations:
+- 1..1 "is about" relation with an element or a clause
+- 1..1 "has" relation with a code, from the closed list
+- 1..1 "is of" relation with a kind: recomputable or testimony
+
+### Evidence and basis
+
+An element or a clause may carry a `// source: path:start-end` comment naming the source location it was written or extracted from, conventionally on the line after its header. Under `observed` every element and clause should carry one; under `strict` it is optional, and its form is free (`// source: url-shortener.prd — …`). It is a comment to the grammar and a source anchor to the tooling.
+
+An extraction says, after the anchor, how it came to know what it wrote: its **basis**. The words are one vocabulary with the Data & Operation model's:
+
+| Basis | Meaning | In the Data & Operation model |
+|---|---|---|
+| `declared` | a fact read in the code (the default when no word is written) | the same, written as no word |
+| `derived` | computed from facts by an analysis (an owner inferred from the writes, a cardinality from a type) | the same |
+| `generated` | a fact of code that a generator produced (a macro, an annotation processor) | the same |
+| `claimed` | a reading of the code, a person's or a model's, whose references were checked against the code | not used: that model holds no reading |
+| `said` | a statement a person made in a file the extraction was given (which modules form a context) | not used |
+
+Where nothing anchors the element (a bounded context, a package that is no file), the basis is written alone, `// basis: derived`. A description is always a reading: on an element whose own basis is not `claimed` (an enum read in the code, a module), `// description: claimed` says so. Likewise a context-map entry whose position the code shows (a module of one context imports one of the other) and whose pattern a person stated says so after its anchor, `// pattern: said`.
+
+```
+context Src observed {
+  // basis: derived
+
+  module @"com.acme.order" :: "Orders, baskets and money." {
+    // basis: declared
+    // description: claimed
+
+    enum Channel {
+      // source: com/acme/order/Channel.java:4-13 declared
+      WEB
+      PHONE
+    }
+  }
+}
+```
+
+No rule reads the basis words: they tell a reviewer what to check first. A comment the anchors and findings do not cover (what a clause of the code holds that the language has no place for, such as the safety of a signature) stays a plain comment.
+
 ## Organization
 
 An organization groups bounded contexts. It serves as the top-level container for the domain model. It also declares its subdomains: the problem space its bounded contexts are models of.
@@ -133,7 +274,7 @@ Relations:
 
 ### Bounded Context
 
-A boundary within which a model is well-defined and its language is consistent. Words, types, and rules inside a bounded context share a single meaning. A bounded context has a shortname. A bounded context must not be used for decomposition into different modules, in doubt use a module. Interactions between bounded contexts should be asynchronous. Transactions cannot span across bounded contexts — there is a rupture of transactional consistency at context boundaries.
+A boundary within which a model is well-defined and its language is consistent. Words, types, and rules inside a bounded context share a single meaning. A bounded context has a shortname, and states the [conformance level](#conformance-levels) of what is written in it: `strict` (the default) or `observed`. A bounded context must not be used for decomposition into different modules, in doubt use a module. Interactions between bounded contexts should be asynchronous. Transactions cannot span across bounded contexts — there is a rupture of transactional consistency at context boundaries.
 
 Relations:
 - 0..n "has" relation with modules
@@ -333,7 +474,7 @@ Conditions are properties: they are declared here, on the operation, but they be
 
 ### Command
 
-An inbound message expressing an intention to change domain state. A command triggers an operation (owned by an entity, aggregate or a service), which produces one or more events as its result. A command must always include an identifier field (that will represent the correlation id in the chain of causality downstream). The command separates the stimulus with all its details that triggers the effects (the operation)
+An inbound message expressing an intention to change domain state. A command triggers an operation (owned by an entity, aggregate or a service), which produces one or more events as its result. A command must always include an identifier field (that will represent the correlation id in the chain of causality downstream); in an `observed` context, a command the code implies may have none, and the finding `no-identity` says so ([Conformance levels](#conformance-levels)). The command separates the stimulus with all its details that triggers the effects (the operation)
 
 A command succeeds or fails. An accepted command changes state or raises an event (an operation may only notify). A refusal raises the error event its failing precondition names, if it names one.
 
@@ -478,7 +619,7 @@ A query carries either an identifier (to retrieve one entity) or match fields (t
 
 Relations:
 - 1..1 "belongs to" relation with a module (the module of the repository it reads from)
-- 1..1 "reads from" relation with repository (the read surface of the targeted entity or aggregate)
+- 1..1 "reads from" relation with repository (the read surface of the targeted entity or aggregate); in an `observed` context the repository and the result may be unstated, each a finding ([Conformance levels](#conformance-levels))
 
 
 ## Event

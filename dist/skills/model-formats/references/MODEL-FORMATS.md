@@ -37,7 +37,7 @@ The CLI, the browser bundle and the Specy app share the converters (`src/langium
 
 ## What converts losslessly, and what does not
 
-- **DSL → JSON/YAML → DSL** keeps every construct and every expression. It drops comments (`//`, `#`) and reorders definitions into the normalizer's groups (enums, values, entities, …): the model is the same, the text is canonical.
+- **DSL → JSON/YAML → DSL** keeps every construct and every expression. It drops comments (`//`, `#`) and reorders definitions into the normalizer's groups (enums, values, entities, …): the model is the same, the text is canonical. The comments an `observed` domain model gives a meaning to (evidence anchors, `// basis:`, `// FINDING:`; DOMAIN-METAMODEL.md, Findings) are comments too, and are dropped with the others: the recomputable findings come back, since the validator reports them on any encoding; the testimonies and the anchors live in the DSL only.
 - **DSL → Markdown → DSL** is the same round trip, pinned by tests on every example file: the canonical Markdown the writer emits reads back into the same model with no diagnostic.
 - A double quote inside a DSL string cannot exist (the lexers accept no escape); a JSON or Markdown text that contains one is printed with a single quote instead.
 - Line breaks inside a DSL string (a paragraph wrapped over several lines) collapse to one space in the document.
@@ -52,6 +52,14 @@ The JSON of a domain model (`specy convert --to json`, `specy-domain parse`) kee
 - **A compact duration is one word.** `24h`, `5min`, `30days`, `60s`, `2businessDays` are read as one token, the unit adjacent to its number, and give the same `{ "kind": "duration", "amount": "24", "unit": "h" }` as the spaced form (`30 minutes`); `d`, `h`, `s`, `w`, `y` and `ms` are therefore names everywhere else (a field, a parameter, `every d in deliveries`). The spaced form takes the long units and `min`, `businessDay`, `businessDays`; a short unit is written adjacent (`24 h` does not parse).
 
 The change from 1.x breaks the consumers that read expressions, hence the major version, and changes the digest of every model that holds a text or a named argument in an expression. The printer reads both forms, so a JSON or YAML model written by parser 1.x still converts: a one-segment path that is no identifier goes back between quotes, as before.
+
+Parser 2.2.0 adds, for an `observed` context only (DOMAIN-METAMODEL.md, Conformance levels), an expression worded instead of written: `opaque "the quantity is zero or more"` is `{ "kind": "opaque", "text": "the quantity is zero or more" }`. Nothing evaluates it and its text names nothing. The addition is additive: a `strict` model never holds one.
+
+### Levels, opaque types and quoted names in the parsed form
+
+Since parser 2.2.0 a context carries the level it states, `"level": "observed"` (or `"strict"` when written; absent when not). A clause an `observed` context leaves out (an identity, a read-only entity's `sourcedFrom`, a query's `readsFrom` or `returns`, a compensation's command) is absent from the document, as it is from the text.
+
+A name is the name, unquoted, wherever the document holds one as a value (`"name": "Basket.Line"`, `"entities": ["Basket.Line"]`): a quoted name `@"…"` is the same name as its bare spelling. Types and parameters are held as their DSL text (`"type": "list<Money>"`, `"accepts": ["percent : int"]`), so there a name that needs quoting stays quoted (`"type": "@\"Basket.Line\""`, `"accepts": ["@\"reference\" : string"]`), and an opaque type keeps its words (`"type": "opaque \"java.lang.StringBuilder\""`). The printers, DSL and Markdown, quote a name back only where the grammar's identifier rules cannot hold it, so a model whose names are all bare prints as before.
 
 ## A model in several files
 
@@ -219,7 +227,7 @@ Then the generated DSL is parsed; every parser diagnostic is reported on the Mar
 | Heading | DSL |
 |---|---|
 | `# organization Acme` | `organization Acme { … }` |
-| `## context Sales (SLS)` | `context Sales (SLS) { … }` — `(SLS)` is the shortname, optional |
+| `## context Sales (SLS)`, `## context Sales (SLS) observed` | `context Sales (SLS) { … }` — `(SLS)` is the shortname, optional; then the conformance level, optional (`strict` when absent) |
 | `### module Quoting` | `module Quoting { … }` |
 | `#### enum Status`, `#### enum Currency of CurrencyCode` | `enum Status { … }`, `enum Currency of CurrencyCode { … }` |
 | `#### value Money` (tolerated: `value type`, `value object`) | `value Money { … }` |
@@ -232,6 +240,8 @@ Then the generated DSL is parsed; every parser diagnostic is reported on the Mar
 | `#### api interface OrderApi`, `#### spi interface PaymentGateway` (tolerated: `api`, `spi`, `driving port`, `driven port`) | `api interface …`, `spi interface …` |
 | `#### reaction NotifyOnOrderPlaced` (tolerated: `policy`) | `reaction … { … }` |
 | `#### invariant OrderTotalPositive`, `#### agreement StockMatchesOrders` | `invariant …`, `agreement …` |
+
+A name that needs quoting is written as in the DSL, in a heading as anywhere else: `#### entity @"Basket.Line"`, `### module @"packages/order/src/routes.ts"`.
 
 Group headings: `Enums`, `Value Types`/`Values`, `Entities`, `Aggregates`, `Commands`, `Queries`, `Events`, `External Events`, `Error Events`, `Temporal Events`, `Services`/`Domain Services`, `Application Services`, `Infrastructure Services`, `Repositories`, `Interfaces`/`Ports`, `Reactions`/`Policies`, `Invariants`, `Agreements`.
 
@@ -246,9 +256,9 @@ Group headings: `Enums`, `Value Types`/`Values`, `Entities`, `Aggregates`, `Comm
 | enum | `Of` (`Value type`), or in the heading; values as a bare list `name = value — description` | `enum X of VT { name = value :: "…" }` |
 | entity, aggregate, command | `Identity` (`Id`, `Identifier`, `Key`) as `` `name : type` ``; `Duplicate detection` as an expression | `identity name : type`; `duplicate detection { … }` |
 | aggregate | `Entities` (`Children`); absent for an aggregate without non-root children | `entities { … }`; no block when absent |
-| read-only entity | `Sourced from` (`Source`, `Owner`), `Context.Entity` for a source entity; `Source map` (`Map`, `Field map`) as a list of `` `slot = field` ``; `Synced via`, with its refresh (`asynchronous-projection every "0 6 * * *"`); `Projected by` | `sourced-from Context.Entity { slot = field, … }`; `synced-via … [on change \| every "…"]`; `projected-by …` |
+| read-only entity | `Sourced from` (`Source`, `Owner`), required except in an `observed` context, `Context.Entity` for a source entity; `Source map` (`Map`, `Field map`) as a list of `` `slot = field` ``; `Synced via`, with its refresh (`asynchronous-projection every "0 6 * * *"`); `Projected by` | `sourced-from Context.Entity { slot = field, … }`; `synced-via … [on change \| every "…"]`; `projected-by …` |
 | entity-like | `References` + list `` `name : Target 1..N` — description `` | `references { name : Target 1..N :: "…" }` |
-| query | `Reads from` (`Repository`); `Returns` | `reads-from …`; `returns …` |
+| query | `Reads from` (`Repository`); `Returns` — both required, except in an `observed` context | `reads-from …`; `returns …` |
 | event, error event | `About`; `Caused by` | `about …`; `caused-by …` |
 | external event | `From` (`Source`, `Origin`); `About` | `from …`; `about …` |
 | temporal event | `About`; `Anchor` (`reference Ev offset 3 days` / `instant a.b` / `schedule "…"`); `Guard` | the anchor clause; `guard { … }` |
@@ -262,7 +272,7 @@ Group headings: `Enums`, `Value Types`/`Values`, `Entities`, `Aggregates`, `Comm
 
 ### Tables and islands
 
-- Fields: a table with `field` (or `name`) and `type` columns, then `constraints`, `description`, optionally `satisfies`. An entity, aggregate, value, command, query or event with no table gets an empty `fields { }`.
+- Fields: a table with `field` (or `name`) and `type` columns, then `constraints`, `description`, optionally `satisfies`. An entity, aggregate, value, command, query or event with no table gets an empty `fields { }`. A type cell holds the type's DSL text, an opaque one included (`` `opaque "java.lang.StringBuilder"` ``).
 - Islands: `operations { … }` (entity, aggregate, value, services), `states { … }`, `invariants { … }`, `reconciliation … { … }` (agreement); for a repository or an interface the island holds the bare signatures. A bare island under a service (signatures without the `operations` wrapper) is wrapped by the reader.
 
 ### Example

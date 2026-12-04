@@ -5,6 +5,14 @@
 // Every production here has a counterpart in src/metamodels/DOMAIN-METAMODEL.md;
 // section references are given as (metamodel: <Section>).
 //
+// Two conformance levels share this grammar (metamodel: Conformance levels):
+// `strict` (the default, for designed models) and `observed` (for models
+// extracted from code), stated by a bounded context for everything written in
+// it. The clauses a strict model requires and an extraction cannot always
+// establish are written optional here; the semantic rules at the foot of this
+// file say which are rejections under `strict` and findings under `observed`
+// (rules 21 to 27). Every other production is legal at both levels.
+//
 // EBNF (ISO 14977 style)
 // =============================================================================
 
@@ -58,10 +66,15 @@ subdomainDecl    = "subdomain" , typeName , subdomainClassification
 subdomainClassification = "core" | "supporting" | "generic" ;
 
 // -----------------------------------------------------------------------------
-// Bounded Context  (metamodel: Bounded Context)
+// Bounded Context  (metamodel: Bounded Context, Conformance levels)
+//
+// `conformance` fixes the level of everything written in the context; absent =
+// `strict`. A module or a definition written outside any context (an elided
+// context) is `strict` (rule 21). `strict` and `observed` are keywords only in
+// this position; elsewhere they remain ordinary identifiers.
 // -----------------------------------------------------------------------------
 
-boundedContextDef = "context" , typeName , [ shortname ] , [ description ] , [ metadataBlock ] , "{"
+boundedContextDef = "context" , typeName , [ shortname ] , [ conformance ] , [ description ] , [ metadataBlock ] , "{"
                   , [ satisfiesDecl ]
                   , [ requirementsSourceDecl ]
                   , [ modelsClause ]
@@ -70,6 +83,8 @@ boundedContextDef = "context" , typeName , [ shortname ] , [ description ] , [ m
                   , "}" ;
 
 shortname        = "(" , identifier , ")" ;
+
+conformance      = "strict" | "observed" ;
 
 // The subdomains this context is a model of. Each name must be a subdomain declared
 // by the organization (semantic rules 12 and 13 below).
@@ -233,7 +248,7 @@ valueOpDef       = identifier , "(" , [ paramList ] , ")" , ":" , fieldType
 
 entityDef        = "entity" , typeName , [ description ] , [ metadataBlock ] , "{"
                  , [ satisfiesDecl ]
-                 ,   identityDecl
+                 , [ identityDecl ]        (* required under strict: rule 22 *)
                  , [ duplicateDetectionBlock ]
                  ,   fieldsBlock
                  , [ referencesBlock ]
@@ -271,10 +286,10 @@ invariantsBlock         = "invariants" , "{" , { comment | scopedInvariantDef } 
 readOnlyEntityDef = "read-only" , "entity" , typeName
                   , [ description ] , [ metadataBlock ] , "{"
                   , [ satisfiesDecl ]
-                  ,   sourcedFromClause
+                  , [ sourcedFromClause ]  (* required under strict: rule 22 *)
                   , [ syncedViaClause ]
                   , [ projectedByClause ]
-                  ,   identityDecl
+                  , [ identityDecl ]       (* required under strict: rule 22 *)
                   ,   fieldsBlock
                   , [ referencesBlock ]
                   , [ safeOperationsBlock ]
@@ -336,7 +351,7 @@ safeForeachClause = "foreach" , dotPath , "as" , identifier , "{"
 
 aggregateDef     = "aggregate" , typeName , [ description ] , [ metadataBlock ] , "{"
                  , [ satisfiesDecl ]
-                 ,   identityDecl
+                 , [ identityDecl ]        (* required under strict: rule 22 *)
                  , [ duplicateDetectionBlock ]
                  ,   fieldsBlock
                  , [ "entities" , "{" , typeName , { typeName } , "}" ]
@@ -486,13 +501,14 @@ foreachClause     = "foreach" , dotPath , "as" , identifier , "{"
 // Command  (metamodel: Command)
 //
 // A command MUST carry an identifier: it is the correlation id of the causality
-// chain it opens. Its target and the operation it triggers are declared by the
-// inverse edge — the `"Label" on CommandType` operation of the owning artefact.
+// chain it opens (under `observed`, its absence is a finding: rule 22). Its
+// target and the operation it triggers are declared by the inverse edge — the
+// `"Label" on CommandType` operation of the owning artefact.
 // -----------------------------------------------------------------------------
 
 commandDef       = "command" , typeName , [ description ] , [ metadataBlock ] , "{"
                  , [ satisfiesDecl ]
-                 ,   identityDecl
+                 , [ identityDecl ]        (* required under strict: rule 22 *)
                  ,   fieldsBlock
                  , "}" ;
 
@@ -505,9 +521,9 @@ commandDef       = "command" , typeName , [ description ] , [ metadataBlock ] , 
 
 queryDef         = "query" , typeName , [ description ] , [ metadataBlock ] , "{"
                  , [ satisfiesDecl ]
-                 ,   "reads-from" , typeName
+                 , [ "reads-from" , typeName ]   (* required under strict: rule 22 *)
                  ,   fieldsBlock
-                 ,   "returns" , fieldType
+                 , [ "returns" , fieldType ]     (* required under strict: rule 22 *)
                  , "}" ;
 
 // -----------------------------------------------------------------------------
@@ -719,9 +735,10 @@ invariantDef     = "invariant" , typeName , [ description ] , [ metadataBlock ] 
                  ,   "enforcement" , enforcementStrategy
                  , "}" ;
 
-enforcementStrategy = "rejection"                  (* refuse the operation; no state change *)
-                    | "compensation" , typeName    (* accept, then issue a corrective command *)
-                    | "alert" ;                    (* record the violation for review *)
+enforcementStrategy = "rejection"                    (* refuse the operation; no state change *)
+                    | "compensation" , [ typeName ]  (* accept, then issue a corrective command;
+                                                        the command is required under strict: rule 22 *)
+                    | "alert" ;                      (* record the violation for review *)
 
 // Scoped form: inside an `invariants { }` block, the owner is the enclosing
 // entity, aggregate, value type or state, so no `on` clause is needed.
@@ -814,7 +831,15 @@ fieldName        = identifier ;
 
 fieldType        = primitiveType
                  | collectionType
-                 | typeName ;
+                 | typeName
+                 | opaqueType ;
+
+// A type the type language has no word for, as the code writes it
+// (`opaque "java.lang.StringBuilder"`, `opaque "Order | Order[]"`); `opaque "?"`
+// where the code writes none. `observed` only (rule 23) (metamodel: Opaque).
+// `opaque` is a keyword only before a string literal, in a type or an expression;
+// elsewhere it remains an ordinary identifier.
+opaqueType       = "opaque" , stringLiteral ;
 
 primitiveType    = "string"
                  | "int" | "integer"
@@ -927,7 +952,8 @@ addExpr          = mulExpr , { ( "+" | "-" ) , mulExpr } ;
 
 mulExpr          = unaryExpr , { ( "*" | "/" ) , unaryExpr } ;
 
-unaryExpr        = ifExpr
+unaryExpr        = opaqueExpr
+                 | ifExpr
                  | everyExpr
                  | quantifierExpr
                  | dotPath , "is" , "defined"
@@ -941,6 +967,12 @@ unaryExpr        = ifExpr
                  | dotPath
                  | literal
                  | "(" , expression , ")" ;
+
+// An expression that cannot be stated in this language, worded as the code or a
+// reading words it: `opaque "the quantity is zero or more"`. It is a predicate
+// or a value nobody can evaluate, and its text names nothing a rule resolves.
+// `observed` only (rule 23) (metamodel: Opaque).
+opaqueExpr       = "opaque" , stringLiteral ;
 
 // if — logical implication (if A then B ≡ not A or B).
 ifExpr           = "if" , expression , "{" , expression , "}"
@@ -1017,26 +1049,61 @@ number           = [ "-" ] , digit , { digit } , [ "." , digit , { digit } ] ;
 
 unsignedInteger  = digit , { digit } ;
 
-typeName         = pascalCaseId ;
+typeName         = pascalCaseId | quotedName ;
 
 // An identifier may be either case. Convention (and the DSL style guide) is
 // camelCase for field names, enum values and operation names; PascalCase is
 // reserved for type names.
 //
 // IMPLEMENTATION NOTE: the Langium parser lexes PascalCase as TYPE_NAME before it
-// tries ID, so in the positions where only an identifier is legal — enum values, a
-// context shortname, internal-operation names, condition/invariant/step names — it
-// accepts camelCase ONLY. The tree-sitter (GLR) parser accepts both. Write these in
-// camelCase and both parsers agree. Quantifier binders (`every X in …`) are exempt:
-// both parsers accept either case there.
-identifier       = camelCaseId | pascalCaseId ;
+// tries ID, and accepts it wherever an identifier stands where nothing else may
+// start with a type name: a context shortname (`ORD`), an operation, a parameter,
+// an identity, a reference, a field, an enum value, a state, a scoped invariant,
+// a condition, an escalation step, an assignment's field, a quantifier's binder.
+// Two positions take camelCase only there: a call's named argument, since
+// `f(Status = x)` is read as a comparison passed positionally, and a metadata
+// key. The tree-sitter (GLR) parser accepts both everywhere. A capitalised name
+// in those two positions is written quoted (`@"Status"`), and both parsers agree.
+identifier       = camelCaseId | pascalCaseId | quotedName ;
 
 pascalCaseId     = upperLetter , { letter | digit } ;
 
 camelCaseId      = lowerLetter , { letter | digit } ;
 
+// A QUOTED NAME is a name the two rules above cannot hold, as the code spells it
+// (metamodel: Names and quoting): a string literal prefixed with `@`, not empty,
+// on one line — `@"Basket.Line"`, `@"packages/order/src/routes.ts"`, `@"#secret"`,
+// `@"reference"`. It is legal wherever a type name or an identifier is, declared
+// or referenced, at both levels. It is ONE segment whatever it contains (its dots
+// qualify nothing), it is never a keyword, and it is the same name as its bare
+// spelling when it has one: `@"Order"` is `Order` (rule 24). The string has no
+// escape, as every string of this grammar: a name holding `"` cannot be written.
+quotedName       = "@" , '"' , character , { character } , '"' ;
+
 // -----------------------------------------------------------------------------
 // Comments
+//
+// A comment may appear between any two tokens. Four forms are conventions the
+// tooling reads; all four are still comments to this grammar, and none is
+// carried by the JSON, YAML or Markdown encodings (metamodel: Convention,
+// Findings, Evidence and basis):
+//   `// source: path:start-end [basis]`  an EVIDENCE anchor: the source location
+//                                  of the element, or of the clause, it follows.
+//                                  Expected on every element of an `observed`
+//                                  context, conventionally on the line after its
+//                                  header. The basis word says how what follows
+//                                  is known; absent = `declared` (rule 27).
+//   `// basis: <basis>`            the basis alone, where nothing anchors the
+//                                  element (a context, a package): rule 27.
+//   `// description: <basis>`      the basis of the element's `::` description,
+//                                  where it is not the element's own; likewise
+//                                  `// pattern: <basis>` after a context-map
+//                                  entry, for its pattern: rule 27.
+//   `// FINDING: <code>: <text>`   a FINDING: what the extraction says about the
+//                                  element, or the clause, it follows. The code
+//                                  is one of a closed list (rule 26).
+//
+// basis            = "declared" | "derived" | "generated" | "claimed" | "said" ;
 // -----------------------------------------------------------------------------
 
 comment          = "//" , { character } , newline ;
@@ -1084,6 +1151,8 @@ newline          = "\n" ;
 //  9. An `spi interface` must have exactly one `describes`; an `api interface`
 //     must have none, and its `exposes` dot-paths must resolve to operations owned
 //     by an entity, aggregate, domain service or application service of its module.
+//     An spi that names no provider is reported under `strict`; under `observed`
+//     its absence is the finding `no-provider` (rule 26).
 // 10. An enum declared `of V` requires V to have exactly one `code` field.
 // 11. Recomputation heuristic: when a temporal event's `offset` or `instant`
 //     depends on a mutable value, the deadline must follow that value: the event
@@ -1111,4 +1180,61 @@ newline          = "\n" ;
 //     `entities { Book }`) is read as that collection, and reported.
 // 20. Advisory: a type name in a field, identity or parameter is declared by a
 //     file of the model (the files of one organization, read together).
+//
+// Rules 21 to 27 are tagged with the conformance level they apply at: [both]
+// applies identically at both levels; [strict: reject / observed: finding] is a
+// rejection in a `strict` context and a reported finding in an `observed` one;
+// [observed only] concerns what only an `observed` context writes. A finding is
+// named by its code (rule 26). Rules 1 to 20 apply at both levels.
+//
+// 21. Conformance level [both]: a context's level governs every module and
+//     definition written in it. A file, a module or a definition outside any
+//     context is `strict`. Each context of an organization states its own level.
+//     A `strict` model that validates with no error and no warning validates
+//     as well with the level word changed to `observed`, with no finding
+//     (metamodel: Conformance levels).
+// 22. Required clauses [strict: reject / observed: finding]: an entity, an
+//     aggregate, a read-only entity and a command declare an `identity`
+//     (`no-identity`); a read-only entity states `sourced-from` (`no-source`); a
+//     query states `reads-from` (`no-repository`) and `returns` (`no-return`);
+//     `enforcement compensation` names its command (`no-compensating-command`).
+// 23. Opaque [strict: reject / observed: finding]: `opaque "…"` shall not appear in a `strict` context,
+//     as a type or as an expression. Under `observed` each is the finding
+//     `opaque`. An opaque expression is not evaluated and its text is not read
+//     for names (rule 19 does not apply to it); an opaque type has no members.
+// 24. Names [both]: a quoted name `@"…"` is not empty and holds no line break,
+//     is ONE segment whatever it contains, and is never a keyword. Names are
+//     compared as their text: `@"Order"` and `Order` are the same name, declared
+//     or referenced. The case conventions of the identifiers are not checked on
+//     a quoted name.
+// 25. Executability [both]: a model holding an `opaque` expression, or a
+//     clause rule 22 lets an `observed` context leave out, is a description; a
+//     tool that runs a model (an interpreter, a generator of instances) may
+//     refuse it, and shall not evaluate an opaque expression.
+// 26. Findings [observed only]: a finding is written
+//     `// FINDING: <code>: <text>` after the element, or the clause, it is
+//     about; the text is free and the codes are a closed list (metamodel:
+//     Findings). An unknown code, or a finding in a `strict` context, is
+//     reported. A RECOMPUTABLE finding follows from the text of the model, and a
+//     validator reports it whether or not it is written: `no-identity`,
+//     `no-source`, `no-repository`, `no-return`, `no-compensating-command`
+//     (rule 22), `no-provider` (rule 9), `opaque` (rule 23). A TESTIMONY is a
+//     fact about the code that the text does not hold; only the extraction can
+//     give it, and it shall be written: `candidate-concept`, `unowned-operation`,
+//     `misplaced-behaviour`, `safe-disagrees`, `implied-command`,
+//     `implied-query`, `implied-event`, `unraised-event`,
+//     `unanchored-precondition`, `unguarded-write`, `unevidenced-transition`,
+//     `unknown-state`, `unqualified-dependency`, `mutual-dependency`.
+// 27. Evidence and basis [observed only, advisory]: every element and clause
+//     of an `observed` context should carry a `// source:` anchor, or a
+//     `// basis:` comment where nothing anchors it. The basis words are one
+//     vocabulary with the Data & Operation model's: `declared`, a fact read in
+//     the code (the default when no word is written); `derived`, computed from
+//     facts; `generated`, a fact of code a generator produced; `claimed`, a
+//     reading (a person's or a model's) whose references were checked; `said`,
+//     a person's statement in a file the extraction was given. A description is
+//     always a reading: where the element's own basis is not `claimed`,
+//     `// description: claimed` says so; a context-map entry's pattern may
+//     rest on another basis than its position, `// pattern: said`. No rule reads the words; they tell a
+//     reviewer what to check first.
 // =============================================================================
