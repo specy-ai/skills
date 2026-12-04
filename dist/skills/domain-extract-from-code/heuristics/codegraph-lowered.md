@@ -36,8 +36,8 @@ rebuild it from explain's records by hand.
    ```bash
    specy validate specy/{domain}.domain
    ```
-   It prints one `[info]` line per **recomputable** finding (`no-identity`,
-   `opaque`, `no-provider`, …), then `domain (dsl) OK, N finding(s)`. The
+   It prints one `[info]` line per **recomputable** finding (the ten codes
+   of §4), then `domain (dsl) OK, N finding(s)`. The
    testimonies (§4) are not counted there: they are only in the file. An error
    means the file does not parse: say so and stop. A refusal of the word
    `observed` means the installed `specy` predates the observed level: say so,
@@ -159,7 +159,11 @@ A type you cannot state stays `opaque` with a `// NOTE: {why}`.
 ## 4. The findings, code by code
 
 A finding is a question to resolve. **Recomputable** findings follow from the
-text: `specy validate` reports them whether or not the file says so.
+text: `specy validate` reports them whether or not the file says so. They are
+the metamodel's ten: `no-identity`, `no-source`, `no-entity`, `no-anchor`,
+`no-value`, `no-repository`, `no-return`, `no-compensating-command`,
+`no-provider` and `opaque`; the first nine are the clauses `strict` requires
+and `observed` lets a context leave out.
 **Testimonies** are codegraph's: only the file holds them. When a finding is
 resolved, delete its `// FINDING:` line. A testimony that names refactoring
 material is resolved by a note in `specy/refactoring.report`.
@@ -167,7 +171,10 @@ material is resolved by a note in `specy/refactoring.report`.
 | Code | Kind | What it means | What to ask or do |
 |---|---|---|---|
 | `no-identity` | recomputable | an entity, aggregate, read-only entity or command declares no identity: none was answered and no field carries an identity annotation | Ask which field identifies it; show its fields and the code's persistence mapping or unique constraint. Write `identity field : Type` and take the field out of `fields`. An entity nothing identifies may be a `value` (Test 4). A command: its correlation id, usually the target's id among the entry point's parameters; none in the code → the finding stays |
-| `no-source` | recomputable | a read-only entity states no `sourced-from` | Ask which context or system owns the data; write `sourced-from`, `synced-via` and `projected-by` from the adapter that loads it |
+| `no-source` | recomputable | a read-only entity states no `sourced-from`, or an external event no `from` | Ask which context or system owns the data; write `sourced-from`, `synced-via` and `projected-by` from the adapter that loads it. An external event: the context or system it comes from, which the listener's topic, queue or client names; write `from` |
+| `no-entity` | recomputable | a repository or a read-only repository names no entity or aggregate (`for`); a module of functions answered a repository is one | Follow what its operations load and save to the aggregate or entity they persist, and write `for X` (`read-only repository` when X is a read-only entity). It persists no domain element, or several unrelated ones: it is no repository; make it an infrastructure service (signatures only), behind an spi interface when the domain calls it |
+| `no-anchor` | recomputable | a temporal event has no anchor (`reference … offset`, `instant` or `schedule`) | Find what fires it: the scheduler's cron or delay, the date field compared with the clock. Write the relative, absolute or recurring anchor (Temporal Event). The code holds no time rule: it is no temporal event; ask, or remove it |
+| `no-value` | recomputable | an enum declares no value | Read the code for its constants (the values assigned, compared, or held in a table or a configuration) and write them. None anywhere: ask the expert for the values, or the field takes another type and the enum goes |
 | `no-repository` | recomputable | a query states no `reads-from` | Follow the handler to the repository it reads; write `reads-from`, and declare that repository when the file lacks it |
 | `no-return` | recomputable | a query states no `returns` | Write the handler's return type through the Type Mapping |
 | `no-compensating-command` | recomputable | an `enforcement compensation` names no command | Find the code that repairs the state (a catch, a rollback, a scheduled fix) and name its command; or ask whether the enforcement is `rejection` or `alert` |
@@ -198,7 +205,9 @@ nothing more. These you still find in the code (Phase 2), or ask:
 - **Not lowered at all:** reactions, temporal events, agreements and
   reconciliations, postconditions, and the steps of an operation (`resolves`,
   `creates`, `sets`, service calls). Phase 2 steps 8 to 12 and 18 to 20.
-- **Never stated:** a query's `reads-from` and `returns` (the findings above);
+- **Never stated:** a query's `reads-from` and `returns`, a repository's
+  `for` when the answer named no entity, an external event's `from` (the
+  findings above);
   an event's `caused-by`; constraints from annotations or validation beyond
   `optional` (Phase 2 step 3); `duplicate detection`; a module's `exposes`,
   `requires`; the `exposes` of an api interface; `requirements-source` and
@@ -229,7 +238,7 @@ nothing more. These you still find in the code (Phase 2), or ask:
 The goal is a **strict** `.domain`.
 
 - **Remove the word `observed`** only when no `opaque` remains and
-  `specy validate` reports no recomputable finding. Then delete every
+  `specy validate` reports none of the ten recomputable findings (§4). Then delete every
   remaining `// FINDING:` line (a strict context holds none: the validator
   reports one): each testimony still open goes to `gaps.report`, or to the
   refactoring report when it is refactoring material. Validate again.

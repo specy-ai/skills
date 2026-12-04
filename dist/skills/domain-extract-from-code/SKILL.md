@@ -195,7 +195,7 @@ Three sequential phases. Print a summary at the end of each phase for user valid
    - Codegraph tools: codegraph {path | missing}, extractor {path | missing} — as the lookup of step 4 printed them
    - Codegraph: {absent | insights {found at {path} | explained now for ${cost} (estimate ~${estimate})}: {records} records ({llm} explained, {template} templated, {low-confidence} below 0.5), {current | {n} units changed since | not checked against the code}; facts {types} types | facts only, explanation not run: {calls} calls, ~${cost} {declined | nobody to ask}}
    - Discovery workspace: {absent | `.codegraph/` at {commit} ({n} commits behind HEAD): steps done {list}; step 5 {paid {calls} calls, ${usd} | declined | not run}; {n} excluded paths, {n} names given, {n} hotspots}
-   - Lowered model: {absent | {path} (sha256 {12}): {n} elements ({claimed} claimed), contexts {from a contexts file | one, named after the model}; findings {n} recomputable, {n} testimonies; {n} opaque; specy validate {OK, N finding(s) | not run: no CLI | refused: the CLI predates the observed level}}
+   - Lowered model: {absent | {path} (sha256 {12}): {n} elements ({claimed} claimed), contexts {from a contexts file | one, named after the model}; findings {n} recomputable (of the metamodel's ten codes), {n} testimonies; {n} opaque; specy validate {OK, N finding(s) | not run: no CLI | refused: the CLI predates the observed level}}
    - Domain(s) identified: {list}
    - Candidate subdomains (to confirm): {name} {proposed classification} — evidence: {package cluster | wraps {product}} — modeled by {contexts}
    - Models found: {count} — Handlers/Services: {count} — Events: {count} — Test suites: {count}
@@ -335,7 +335,7 @@ For each bounded context:
 22. **Requirement uniqueness:** verify requirement IDs are unique and sequential within each context.
 23. **Test confirmation:** when a test assertion confirms an extracted behaviour (precondition, `sets`, `emits`, service call), treat it as validation. When a test asserts a behaviour absent from the extraction, flag it for review.
 24. Fix obvious errors. For ambiguous cases → `// UNCLEAR`.
-    **From a lowered model:** run `specy validate` on the file when the CLI is reachable. While its context says `observed`, the absences of steps 11, 12, 16 and 17 are findings, not errors: each is resolved or left with its finding. Remove the word `observed` only as `heuristics/codegraph-lowered.md` §6 says (no `opaque` left, no recomputable finding reported; the testimonies still open moved to `gaps.report` or the refactoring report), then validate again as `strict`.
+    **From a lowered model:** run `specy validate` on the file when the CLI is reachable. While its context says `observed`, the nine absences the metamodel lets it leave are findings, not errors: an identity (steps 11, 16), a read-only entity's `sourced-from` or an external event's `from`, a repository's `for`, a temporal event's anchor, an enum's values, a query's `reads-from` and `returns` (step 12), a compensating command, an spi's `describes` (step 17); each is resolved or left with its finding. Remove the word `observed` only as `heuristics/codegraph-lowered.md` §6 says (no `opaque` left, none of the ten recomputable findings reported; the testimonies still open moved to `gaps.report` or the refactoring report), then validate again as `strict`.
 25. Write `specy/gaps.report`:
     ```
     # Distill Report — {date}
