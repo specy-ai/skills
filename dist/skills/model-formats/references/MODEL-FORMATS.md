@@ -61,6 +61,12 @@ Since parser 2.2.0 a context carries the level it states, `"level": "observed"` 
 
 A name is the name, unquoted, wherever the document holds one as a value (`"name": "Basket.Line"`, `"entities": ["Basket.Line"]`): a quoted name `@"…"` is the same name as its bare spelling. Types and parameters are held as their DSL text (`"type": "list<Money>"`, `"accepts": ["percent : int"]`), so there a name that needs quoting stays quoted (`"type": "@\"Basket.Line\""`, `"accepts": ["@\"reference\" : string"]`), and an opaque type keeps its words (`"type": "opaque \"java.lang.StringBuilder\""`). The printers, DSL and Markdown, quote a name back only where the grammar's identifier rules cannot hold it, so a model whose names are all bare prints as before.
 
+### Guarded effects in the parsed form
+
+Since parser 2.3.0 an effect clause of an operation's `detail` (`creates`, `sets`, `emits`, `serviceCall`), and an `emits` of a transition, carries the guard written after it as `when`, an expression like any other (DOMAIN-METAMODEL.md, Guarded effect): `emits LargeOrderPlaced { … } when { Order.totalAmount >= 10000 }` is `{ "kind": "emits", "event": "LargeOrderPlaced", "assignments": […], "when": { "left": { "path": "Order.totalAmount" }, "op": ">=", "right": { "kind": "number", "value": "10000" } } }`. A clause with no guard has no `when`. The operation's `emits` list of names is unchanged: it names the events the operation may raise, guarded or not.
+
+The addition is additive for a consumer that describes a model, and not for one that runs it: an interpreter that does not read `when` would make a guarded effect happen every time. Such a consumer evaluates the guard, or refuses a model that holds one. In Markdown an operation's body is a `specy` island, so the guard is written there as in the DSL.
+
 ## A model in several files
 
 An organization written in several files (`ride-now/*.domain`: one file per bounded context, and `shared.domain`, a shared kernel of contexts alone) is one model:

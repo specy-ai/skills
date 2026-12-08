@@ -11,7 +11,7 @@
 // it. The clauses a strict model requires and an extraction cannot always
 // establish are written optional here (rule 22 lists them); the semantic rules at the foot of this
 // file say which are rejections under `strict` and findings under `observed`
-// (rules 21 to 27). Every other production is legal at both levels.
+// (rules 21 to 28). Every other production is legal at both levels.
 //
 // EBNF (ISO 14977 style)
 // =============================================================================
@@ -391,6 +391,7 @@ stateDef         = ( "state" | "final" ) , stateName , [ description ] , [ metad
 // violation reason, exactly as on an operation (metamodel: Condition).
 // A transition may declare the events it raises when it is taken, after those of
 // its operation: `pending --> failed on "Fail" { emits PaymentFailed { … } }`.
+// Such an `emits` may be guarded like an operation's (effectGuard).
 transitionDef    = transitionSource , "-->" , stateName , "on" , operationRef
                  , [ description ] , [ metadataBlock ]
                  , [ "{" , [ satisfiesDecl ] , { conditionClause | comment } , { emitsClause | comment } , "}" ] ;
@@ -480,16 +481,24 @@ conditionName    = identifier | stringLiteral ;
 
 resolvesClause    = "resolves" , typeName , "from" , dotPath ;
 
-createsClause     = "creates" , typeName , "{" , { assignmentClause } , "}" ;
+createsClause     = "creates" , typeName , "{" , { assignmentClause } , "}" , [ effectGuard ] ;
 
-setsClause        = "sets" , typeName , "{" , { assignmentClause } , "}" ;
+setsClause        = "sets" , typeName , "{" , { assignmentClause } , "}" , [ effectGuard ] ;
 
 // `emits` is the concrete syntax of the event's 1..1 "raised by" relation.
-emitsClause       = "emits" , typeName , [ "{" , { assignmentClause } , "}" ] ;
+emitsClause       = "emits" , typeName , [ "{" , { assignmentClause } , "}" ] , [ effectGuard ] ;
 
 assignmentClause  = fieldName , "=" , valueExpr ;
 
-serviceCallClause = dotPath , "(" , [ argList ] , ")" , [ description ] ;
+serviceCallClause = dotPath , "(" , [ argList ] , ")" , [ description ] , [ effectGuard ] ;
+
+// The guard of an effect clause (metamodel: Guarded effect): the clause takes
+// effect only when the predicate holds, and the operation goes on either way.
+//   emits LargeOrderPlaced { orderId = Order.id } when { Order.totalAmount >= 10000 }
+// It is evaluated with the clause, over what the clause's own expressions read
+// (rule 28). `when` remains an ordinary identifier elsewhere: the `{` that
+// follows it tells the guard from a call `when(…)`.
+effectGuard       = "when" , "{" , expression , "}" ;
 
 returnsClause     = "returns" , valueExpr ;
 
@@ -1194,7 +1203,7 @@ newline          = "\n" ;
 // 20. Advisory: a type name in a field, identity or parameter is declared by a
 //     file of the model (the files of one organization, read together).
 //
-// Rules 21 to 27 are tagged with the conformance level they apply at: [both]
+// Rules 21 to 28 are tagged with the conformance level they apply at: [both]
 // applies identically at both levels; [strict: reject / observed: finding] is a
 // rejection in a `strict` context and a reported finding in an `observed` one;
 // [observed only] concerns what only an `observed` context writes. A finding is
@@ -1255,4 +1264,16 @@ newline          = "\n" ;
 //     `// description: claimed` says so; a context-map entry's pattern may
 //     rest on another basis than its position, `// pattern: said`. No rule reads the words; they tell a
 //     reviewer what to check first.
+// 28. Guarded effect [both]: the guard of an effect clause (`creates`, `sets`,
+//     `emits` or a service call, followed by `when { p }`) is a predicate. It is
+//     evaluated with its clause, over what the clause's own expressions may
+//     read: the arguments, the resolved and created instances, and the variable
+//     of an enclosing `foreach`. The guard of a `creates`, a `sets` or a call
+//     sees the state the earlier clauses left, in the order of the body; the
+//     guard of an `emits` sees, like its payload, the state the operation
+//     leaves. When it does not hold the clause has no effect and the
+//     operation goes on: a guard never refuses (that is a precondition) and has
+//     no other arm (that is another guarded clause, or a conditional expression
+//     in an assignment). A guarded `emits` still counts for rules 2 and 3. Under
+//     `observed` the predicate may be `opaque` (rule 23).
 // =============================================================================

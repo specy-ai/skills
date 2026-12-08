@@ -261,7 +261,7 @@
         "safety": { "type": "string", "enum": ["safe", "unsafe"] },
         "idempotent": { "type": "boolean" },
         "emits": { "$ref": "#/$defs/names" },
-        "detail": { "type": "array", "items": { "type": "object" } }
+        "detail": { "type": "array", "items": { "type": "object" }, "description": "The clauses of the body, in order, each with its `kind`: precondition, postcondition, resolves, creates, sets, emits, serviceCall, foreach, returns. An effect clause (creates, sets, emits, serviceCall) may carry `when`, an expression: the guard it happens under (DOMAIN-METAMODEL.md, Guarded effect; since parser 2.3.0)." }
       },
       "required": ["name"],
       "additionalProperties": false
@@ -301,7 +301,7 @@
               "metadata": { "$ref": "#/$defs/metadata" },
               "satisfies": { "$ref": "#/$defs/satisfies" },
               "conditions": { "type": "array", "items": { "type": "object" } },
-              "emits": { "type": "array", "items": { "type": "object" }, "description": "The events the transition raises when it is taken, after its operation's own: emits clauses, `{ kind: emits, event, assignments }`." }
+              "emits": { "type": "array", "items": { "type": "object" }, "description": "The events the transition raises when it is taken, after its operation's own: emits clauses, `{ kind: emits, event, assignments, when }`, `when` being the guard of a guarded one." }
             },
             "required": ["from", "to", "on"],
             "additionalProperties": false

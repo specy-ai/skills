@@ -30,6 +30,7 @@
   - [Behavior: Command, Operation and Reaction](#behavior-command-operation-and-reaction)
     - [Operation](#operation)
       - [Precondition and postcondition](#precondition-and-postcondition)
+      - [Guarded effect](#guarded-effect)
     - [Command](#command)
     - [Reaction](#reaction)
   - [Entity](#entity)
@@ -149,7 +150,7 @@ Relations:
 
 Where the language expects an expression or a type and the extraction has none it can write, an `observed` model writes `opaque` and the words it has, between quotes:
 
-- an **expression**: a precondition's or an invariant's predicate as the code or a reading of it words it, `precondition quantityNotNegative { opaque "the quantity is zero or more" } rejects "negative quantity"`. An opaque expression may stand wherever an expression may; it is not evaluated, and its text names nothing a rule resolves;
+- an **expression**: a precondition's or an invariant's predicate, or the [guard of an effect](#guarded-effect), as the code or a reading of it words it, `precondition quantityNotNegative { opaque "the quantity is zero or more" } rejects "negative quantity"`. An opaque expression may stand wherever an expression may; it is not evaluated, and its text names nothing a rule resolves;
 - a **type**: a field's, a parameter's or a return's type that the type language has no word for, as the code writes it, `trail : opaque "java.lang.StringBuilder"`, `describe(input : opaque "Order | Order[]")`, and `opaque "?"` where the code writes no type at all. An opaque type has no members.
 
 `opaque` is not allowed under `strict`: a designed model states the type, or the expression.
@@ -462,6 +463,8 @@ Ownership and exposure are distinct: an operation is owned by exactly one artefa
 
 An operation may declare preconditions and postconditions.
 
+What an operation does is written as its effects, in order: the instances it creates, the state it sets, the events it emits, the operations of other artefacts it calls. Each of them may be [guarded](#guarded-effect).
+
 Relations:
 - 1..1 "owned by" relation with entity, aggregate, domain service, application service, infrastructure service, repository or value type (mutually exclusive, an operation has exactly one owner)
 - 0..1 "handles" relation with a command (the operation side owns this edge — in the DSL: `"Label" on CommandType`; the command's `triggers` and `targets` relations are derived from it)
@@ -469,6 +472,7 @@ Relations:
 - 0..n "emits" relation with events
 - 0..n "has" relation with preconditions
 - 0..n "has" relation with postconditions
+- each effect 0..1 "guarded by" predicate expression (evaluated with the effect; the effect happens only if it holds)
 
 #### Precondition and postcondition
 
@@ -479,12 +483,51 @@ A condition is a named predicate expression over the operation's arguments and, 
 
 Conditions are properties: they are declared here, on the operation, but they belong to the same family as invariants. See [Condition (precondition and postcondition)](#condition-precondition-and-postcondition) for how they relate to invariants and how each is enforced.
 
+#### Guarded effect
+
+An effect of an operation is one thing it does: creating an instance (`creates`), changing state (`sets`), recording a fact (`emits`), calling an operation of another artefact. An effect may carry a **guard**, a predicate written after it: `when { … }`. The effect happens only if the guard holds.
+
+```
+"Place a new order" on PlaceOrder {
+    unsafe
+    creates Order { totalAmount = PricingCalculator.computeTotal(placeOrder.lines) }
+    emits OrderPlaced { orderId = Order.id }
+    emits LargeOrderPlaced { orderId = Order.id } when { Order.totalAmount >= 10000 }
+    FraudDesk.review(Order.id) :: "Large orders are looked at by a person" when { Order.totalAmount >= 10000 }
+}
+```
+
+This is where a decision that refuses nothing is written. A precondition decides whether the operation runs at all; a guard decides, once it runs, whether one of its effects happens. The two differ in what a false predicate means:
+
+| | Precondition | Guard of an effect |
+|---|---|---|
+| **Scope** | The operation, or one transition | One effect of the operation |
+| **When false** | The operation is refused: no state change, a violation reason, an error event if it names one | That effect does not happen; the operation goes on and succeeds |
+| **Evaluated** | Before the operation executes | With the effect it guards |
+| **Reads** | State before, and arguments | What the effect's own expressions read: the arguments, the instances the operation resolved or created, and the variable of an enclosing `foreach` |
+
+A guard is evaluated with its effect, on the state that effect reads. The effects that change state or call (`creates`, `sets`, a call) happen in the order they are written, each seeing what the earlier ones left, and so do their guards. An event states what happened, so its payload, and its guard with it, read the state the operation leaves, wherever the `emits` is written.
+
+A guard has no other arm. What happens otherwise is written as another effect with its own guard, and a value that depends on a condition is a conditional expression in an assignment (`status = (refunded >= fare) ? fullyRefunded : partiallyRefunded`), which needs no guard. A decision that deserves a name of its own is a safe operation that returns it, and the guard calls it.
+
+A guard changes nothing else of what the model says about the effect. A guarded `emits` is still the event's "raised by" relation, and the event is still among those the command produces: the guard says under which condition, not by whom. An event whose guard does not hold is not raised at all: no fact is recorded and no reaction is triggered. An accepted command whose effects are all guarded may therefore change nothing and raise nothing.
+
+An event a [state machine](#state-machine) transition raises may be guarded the same way: it is raised when the transition is taken and its guard holds.
+
+Three constructs answer "only if", and each has its own moment: the guard of a [reaction](#reaction) is evaluated when the event arrives and decides whether a command is issued; the guard of a [temporal event](#guard-expression) is evaluated at firing time and decides whether the event exists; the guard of an effect is evaluated inside a running operation and decides whether that effect happens. An effect in another aggregate that may happen later, in its own transaction, is a reaction; an effect of this operation, in this one, is a guarded effect.
+
+In an `observed` context the guard is how a branch of the code that refuses nothing is recorded: the predicate is written in the expression language when the extraction can state it, and as an [`opaque`](#opaque) expression when it has only words for it, `emits StockLow when { opaque "the quantity left is under the reorder point" }`.
+
+Relations:
+- 1..1 "scoped to" relation with an effect of an operation, or with an event a transition raises
+- 1..1 "is defined by" relation with a predicate expression over the arguments and the state the effect reads
+
 
 ### Command
 
 An inbound message expressing an intention to change domain state. A command triggers an operation (owned by an entity, aggregate or a service), which produces one or more events as its result. A command must always include an identifier field (that will represent the correlation id in the chain of causality downstream); in an `observed` context, a command the code implies may have none, and the finding `no-identity` says so ([Conformance levels](#conformance-levels)). The command separates the stimulus with all its details that triggers the effects (the operation)
 
-A command succeeds or fails. An accepted command changes state or raises an event (an operation may only notify). A refusal raises the error event its failing precondition names, if it names one.
+A command succeeds or fails. An accepted command changes state or raises an event (an operation may only notify; one whose effects are all [guarded](#guarded-effect) may do neither). A refusal raises the error event its failing precondition names, if it names one.
 
 The command's target is **derived, not declared**: it is the owner of the operation that handles the command. In the DSL the link is declared by the inverse edge — the owning artefact's operation names the command it handles (`"Place order" on PlaceOrder`) — so the target and the triggered operation can never disagree. This is also what lets a command reach behavior that spans entities: an intention that targets no single entity — `TransferMoney` between two accounts — is handled by a domain service operation, and the command's target is that domain service.
 
@@ -545,7 +588,7 @@ A state machine structures the lifecycle of an entity through an explicit set of
 - Each state carries its own invariants.
 - Transitions connect states. Each transition has preconditions (guards) and postconditions.
 - Entity operations trigger transitions; the transition is the effect of the operation.
-- An operation may participate in transitions from multiple states and therefore raise different events depending on the source state: a transition declares the events it raises when it is taken, after its operation's own (`overdue --> returned on "Return a book" { emits LateReturn { … } }`).
+- An operation may participate in transitions from multiple states and therefore raise different events depending on the source state: a transition declares the events it raises when it is taken, after its operation's own (`overdue --> returned on "Return a book" { emits LateReturn { … } }`). Such an event may carry a [guard](#guarded-effect), as an operation's.
 - The set of valid transitions from each state is finite and enumerable.
 
 Relations:
