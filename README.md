@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **This repository has moved.** It is now the [`skills/`](https://github.com/specy-ai/specy/tree/main/skills) folder of the Specy monorepo, [specy-ai/specy](https://github.com/specy-ai/specy). This repository is archived and no longer changes.
+>
+> Install the plugin from its new home: `claude plugin marketplace add specy-ai/specy && claude plugin install specy@specy`
+
 ![Specy.AI logo](./specy-ai-logo.svg)
 
 > **The most critical aspect of software is the domain concepts it handles. Specy explicitly defines and structures these concepts to transform them directly into code.**
